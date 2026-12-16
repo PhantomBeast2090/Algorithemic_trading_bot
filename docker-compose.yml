@@ -1,0 +1,29 @@
+services:
+  app:
+    build: .
+    env_file: .env
+    depends_on:
+      - postgres
+      - redis
+    volumes:
+      - ./logs:/app/logs
+    command: ["check"]
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-upshot}
+      POSTGRES_USER: ${POSTGRES_USER:-upshot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-upshot}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+volumes:
+  pgdata:

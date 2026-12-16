@@ -1,0 +1,25 @@
+stages:
+  - quality
+  - test
+
+default:
+  image: python:3.11-slim
+  before_script:
+    - pip install --upgrade pip
+    - pip install -e ".[dev]"
+
+lint:
+  stage: quality
+  script:
+    - ruff check backend backtesting broker risk strategies tests
+
+type-check:
+  stage: quality
+  script:
+    - mypy backend backtesting broker risk strategies
+
+unit-tests:
+  stage: test
+  script:
+    - pytest
+  coverage: '/TOTAL.*\s(\d+%)$/'

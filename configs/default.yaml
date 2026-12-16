@@ -1,0 +1,50 @@
+# Reference defaults documentation (runtime config comes from `.env` + CLI flags).
+# Override via environment variables:
+#   INITIAL_CAPITAL, UPSTOX_*, RISK_*, EXECUTION_* (see backend/config.py).
+
+app:
+  initial_capital: 10000
+  timezone: Asia/Kolkata
+
+market:
+  segment: NSE_EQ
+  session_start: "09:15"
+  session_end: "15:30"
+  square_off: "15:15"
+
+risk:
+  # Profile defaults in `backend/cli.py` (balanced profile shown):
+  risk_per_trade_pct: 1.0
+  atr_multiple: 2.0
+  max_daily_loss_pct: 3.0
+  max_drawdown_pct: 10.0
+  max_open_positions: 3
+  max_consecutive_losses: 4
+  cooldown_minutes: 15.0
+  # Phase 3 exposure & data-hygiene limits (`RISK_*` in backend/config.py):
+  max_position_exposure_pct: 25.0
+  max_sector_exposure_pct: 40.0
+  max_capital_allocation_pct: 80.0
+  max_order_quantity: 0
+  min_candle_volume: 0
+  min_avg_turnover: 0.0
+  max_data_age_seconds: 60.0
+  max_risk_per_trade_amount: 0.0
+
+execution:
+  # Phase 3 Upstox Sandbox execution defaults (`EXECUTION_*` in backend/config.py):
+  slippage_pct: 0.0005
+  enforce_eod_square_off: true
+  trailing_stop: false
+  reconcile_every_ticks: 50
+  reconcile_with_broker: false
+  order_poll_attempts: 3
+  order_poll_interval_seconds: 0.5
+  cancel_unfilled_after_polls: false
+  flatten_on_exit: false
+  reports_dir: ".reports"
+
+strategy:
+  profile: balanced
+  active: opening_range_breakout
+  candle_interval: "1m"
