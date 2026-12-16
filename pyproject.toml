@@ -41,7 +41,7 @@ upshot = "backend.cli:app"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["backend*", "broker*", "strategies*", "risk*", "backtesting*", "ml*", "database*"]
+include = ["agents*", "backend*", "broker*", "strategies*", "risk*", "backtesting*", "ml*", "database*"]
 
 [tool.ruff]
 line-length = 100
@@ -58,6 +58,6 @@ ignore_missing_imports = true
 exclude = ["^build/"]
 
 [tool.pytest.ini_options]
-addopts = "-q --cov=backend --cov=backtesting --cov=broker --cov=risk --cov=strategies --cov-report=term-missing"
+addopts = "-q --cov=agents --cov=backend --cov=backtesting --cov=broker --cov=risk --cov=strategies --cov-report=term-missing"
 testpaths = ["tests"]
 asyncio_mode = "auto"

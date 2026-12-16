@@ -955,6 +955,249 @@ def validate_pairs(
     typer.echo(dec.as_text())
 
 
+def _load_portfolio_data(
+    *,
+    universe: str,
+    years: int,
+    safe_haven: str = "GOLDBEES.NS",
+    benchmark: str = "^NSEI",
+) -> tuple[dict[str, list[Any]], list[Any], list[Any]]:
+    from datetime import UTC, timedelta
+
+    from backend.marketdata.models import Candle, Interval
+    from backend.marketdata.yahoo import YahooHistoricalProvider
+    from strategies.portfolio.base import NIFTY50_UNIVERSE, NIFTY75_UNIVERSE
+
+    u_key = universe.strip().lower()
+    if u_key == "nifty50":
+        tickers = list(NIFTY50_UNIVERSE)
+    elif u_key == "nifty75":
+        tickers = list(NIFTY75_UNIVERSE)
+    else:
+        tickers = [s.strip() for s in universe.split(",") if s.strip()]
+    if not tickers:
+        typer.echo("Universe produced zero tickers.")
+        raise typer.Exit(code=1)
+
+    end = datetime.now(UTC)
+    start = end - timedelta(days=max(365, years * 366))
+    provider = YahooHistoricalProvider(auto_adjust=True)
+    by_sym: dict[str, list[Candle]] = {}
+    for sym in tickers:
+        candles = provider.get_candles(sym, Interval.ONE_DAY, start, end)
+        if len(candles) >= 260:
+            by_sym[sym] = candles
+    if not by_sym:
+        typer.echo("No daily candle history downloaded for universe.")
+        raise typer.Exit(code=1)
+
+    bench_candles = (
+        provider.get_candles(benchmark, Interval.ONE_DAY, start, end) if benchmark else []
+    )
+    haven_candles = (
+        provider.get_candles(safe_haven, Interval.ONE_DAY, start, end) if safe_haven else []
+    )
+    return by_sym, bench_candles, haven_candles
+
+
+@app.command(name="backtest-portfolio")
+def backtest_portfolio(
+    strategy: str = typer.Option(
+        "vol_scaled_momentum",
+        "--strategy",
+        "-s",
+        help=(
+            "Portfolio strategy: vol_scaled_momentum, portfolio_breakout, "
+            "regime_adaptive_portfolio"
+        ),
+    ),
+    profile: str = typer.Option("balanced", help="conservative, balanced, or aggressive"),
+    universe: str = typer.Option(
+        "nifty50",
+        help="Universe preset (nifty50, nifty75) or comma-separated Yahoo symbols",
+    ),
+    partition: str = typer.Option(
+        "validation",
+        help="Chronological slice: train (60%), validation (20%), holdout (20%), or full",
+    ),
+    cost_schedule: str = typer.Option(
+        "upstox_delivery",
+        help="Charge schedule: upstox_delivery (CNC + DP fee) or upstox_intraday (MIS)",
+    ),
+    capital: float | None = typer.Option(None, help="Starting shared capital in INR"),
+    years: int = typer.Option(10, help="Lookback history in years"),
+    slippage_pct: float = typer.Option(0.0005, help="Per-side slippage fraction"),
+    record: bool = typer.Option(
+        False, "--record/--no-record", help="Record run in ExperimentStore (enforces Holdout lock)"
+    ),
+) -> None:
+    """Backtest a shared-capital multi-asset portfolio strategy with full Upstox costs."""
+    from agents.evaluation_agent import EvaluationAgent
+    from backtesting.costs import CostModel
+    from backtesting.experiments import ExperimentStore, HoldoutContaminationError, Partition
+    from strategies.portfolio import (
+        DEFAULT_BENCHMARK,
+        DEFAULT_SAFE_HAVEN,
+        available_portfolio_strategies,
+    )
+
+    profile = _normalize_profile(profile)
+    if strategy not in available_portfolio_strategies():
+        typer.echo(
+            f"Unknown portfolio strategy '{strategy}'. "
+            f"Available: {', '.join(available_portfolio_strategies())}"
+        )
+        raise typer.Exit(code=1)
+    if partition not in {"train", "validation", "holdout", "full"}:
+        typer.echo("partition must be one of: train, validation, holdout, full")
+        raise typer.Exit(code=1)
+
+    settings = get_settings()
+    init_cap = float(capital or max(100_000.0, settings.initial_capital))
+    cm = (
+        CostModel.upstox_intraday()
+        if cost_schedule.strip().lower() == "upstox_intraday"
+        else CostModel.upstox_delivery()
+    )
+
+    typer.echo(
+        f"Loading {years}y daily data for universe={universe} (safe_haven={DEFAULT_SAFE_HAVEN})..."
+    )
+    by_sym, bench_c, haven_c = _load_portfolio_data(
+        universe=universe,
+        years=years,
+        safe_haven=DEFAULT_SAFE_HAVEN,
+        benchmark=DEFAULT_BENCHMARK,
+    )
+
+    evaluator = EvaluationAgent()
+    store = ExperimentStore() if record else None
+    part: Partition = partition  # type: ignore[assignment]
+    try:
+        rep = evaluator.evaluate_portfolio(
+            by_sym,
+            strategy_name=strategy,
+            profile=profile,
+            initial_capital=init_cap,
+            partition=part,
+            benchmark_candles=bench_c,
+            safe_haven_symbol=DEFAULT_SAFE_HAVEN,
+            safe_haven_candles=haven_c,
+            experiment_store=store,
+            slippage_pct=slippage_pct,
+            cost_model=cm,
+        )
+    except HoldoutContaminationError as exc:
+        typer.echo(f"HOLDOUT BLOCKED: {exc}")
+        raise typer.Exit(code=1) from exc
+
+    typer.echo(
+        f"\nPortfolio Backtest: {strategy} ({profile}, partition={partition}, "
+        f"symbols={len(by_sym)}, costs={cm.schedule_name})"
+    )
+    typer.echo(rep.performance.as_text())
+    if rep.benchmark_performance is not None:
+        bp = rep.benchmark_performance
+        typer.echo(
+            f"\nBenchmark ({DEFAULT_BENCHMARK}) : Return {bp.total_return_pct:+.2f}% | "
+            f"CAGR {bp.cagr_pct:+.2f}% | Sharpe {bp.sharpe:.2f} | MaxDD {bp.max_drawdown_pct:.2f}%"
+        )
+        typer.echo(
+            f"Excess vs Bench    : Alpha CAGR {rep.alpha_cagr_pct:+.2f}% | "
+            f"Excess Sharpe {rep.excess_sharpe:+.2f} | "
+            f"DD Reduction {rep.max_dd_reduction_pct:+.2f}%"
+        )
+    typer.echo("")
+    typer.echo(rep.walk_forward.as_text())
+    typer.echo("")
+    typer.echo(rep.monte_carlo.as_text())
+    typer.echo("")
+    typer.echo(rep.gate_decision.as_text())
+    if rep.experiment_id:
+        typer.echo(f"\nExperiment ID      : {rep.experiment_id}")
+
+
+@app.command(name="portfolio-plan")
+def portfolio_plan(
+    strategy: str = typer.Option("vol_scaled_momentum", "--strategy", "-s"),
+    profile: str = typer.Option("balanced", help="conservative, balanced, or aggressive"),
+    universe: str = typer.Option("nifty50", help="Universe preset (nifty50, nifty75)"),
+    capital: float | None = typer.Option(None, help="Target portfolio capital in INR"),
+) -> None:
+    """Compute today's causal, risk-checked NSE rebalance orders (read-only)."""
+    from backend.engine.portfolio import Portfolio
+    from backend.engine.rebalance_planner import PortfolioRebalancePlanner
+    from backend.marketdata.yahoo import sanitize_split_anomalies
+    from backtesting.portfolio_engine import _align_multi_asset_bars
+    from risk.kill_switch import DEFAULT_KILL_SWITCH_PATH, KillSwitch
+    from risk.limits import RiskLimits
+    from risk.manager import RiskManager
+    from strategies.portfolio import (
+        DEFAULT_BENCHMARK,
+        DEFAULT_SAFE_HAVEN,
+        PortfolioContext,
+        create_portfolio_strategy,
+    )
+
+    profile = _normalize_profile(profile)
+    settings = get_settings()
+    init_cap = float(capital or max(100_000.0, settings.initial_capital))
+    by_sym, bench_c, haven_c = _load_portfolio_data(
+        universe=universe,
+        years=2,
+        safe_haven=DEFAULT_SAFE_HAVEN,
+        benchmark=DEFAULT_BENCHMARK,
+    )
+    strat = create_portfolio_strategy(strategy, profile=profile)
+    timestamps, eq_syms, opens, highs, lows, closes, volumes, b_closes, h_closes, _ = (
+        _align_multi_asset_bars(
+            by_sym,
+            benchmark_candles=bench_c,
+            safe_haven_symbol=DEFAULT_SAFE_HAVEN,
+            safe_haven_candles=haven_c,
+            sanitize_splits=True,
+        )
+    )
+    _ = sanitize_split_anomalies  # imported for consistency with alignment sanitization
+    if not timestamps:
+        typer.echo("Failed to align multi-asset daily candles.")
+        raise typer.Exit(code=1)
+
+    marks = {s: closes[s][-1] for s in closes}
+    port = Portfolio.new(init_cap)
+    ctx = PortfolioContext(
+        bar_index=len(timestamps) - 1,
+        eval_bar_index=0,
+        timestamp=timestamps[-1],
+        equity=init_cap,
+        cash=init_cap,
+        positions={},
+        closes=closes,
+        opens=opens,
+        highs=highs,
+        lows=lows,
+        volumes=volumes,
+        universe_symbols=eq_syms,
+        benchmark_closes=b_closes,
+        safe_haven_symbol=DEFAULT_SAFE_HAVEN if h_closes else None,
+        safe_haven_closes=h_closes,
+    )
+    decision = strat.decide(ctx)
+    ks = KillSwitch(DEFAULT_KILL_SWITCH_PATH)
+    rm = RiskManager(
+        starting_equity=init_cap,
+        limits=RiskLimits(
+            max_position_exposure_pct=max(settings.risk.max_position_exposure_pct, 30.0),
+            max_capital_allocation_pct=98.0,
+        ),
+        kill_switch=ks,
+    )
+    plan = PortfolioRebalancePlanner(safe_haven_symbol=DEFAULT_SAFE_HAVEN).build_plan(
+        decision, port, marks, risk_manager=rm, kill_switch=ks, now=timestamps[-1]
+    )
+    typer.echo(plan.as_text())
+
+
 kill_switch_app = typer.Typer(
     help="Inspect, engage, or reset the independent emergency trading kill switch."
 )
@@ -1050,6 +1293,332 @@ def reconcile(
     typer.echo(report.as_text())
     if not report.is_clean:
         raise typer.Exit(code=1)
+
+
+agents_app = typer.Typer(
+    help="Run and inspect the Phase 4 autonomous multi-agent research & adaptation platform."
+)
+app.add_typer(agents_app, name="agents")
+
+
+@agents_app.command(name="run-cycle")
+def agents_run_cycle(
+    strategy: str = typer.Option(..., "--strategy", help="Base strategy name to evaluate/adapt"),
+    symbols: str = typer.Option(
+        "RELIANCE.NS,TCS.NS,HDFCBANK.NS,INFY.NS",
+        help="Comma-separated Yahoo Finance symbols",
+    ),
+    interval: str = typer.Option("15m", help="Candle interval: 5m, 15m, 1d"),
+    days: int = typer.Option(30, help="Lookback calendar days"),
+    profile: str = typer.Option("balanced", help="Strategy/risk profile"),
+    max_candidates: int = typer.Option(2, help="Maximum EXPERIMENTAL repair candidates per cycle"),
+) -> None:
+    """Run one 11-step autonomous observation -> repair -> OOS validation cycle."""
+    from datetime import UTC, timedelta
+
+    from agents.orchestrator import OrchestratorAgent
+    from backend.marketdata.models import Candle, Interval
+    from backend.marketdata.yahoo import YahooHistoricalProvider
+
+    settings = get_settings()
+    profile = _normalize_profile(profile)
+    interval_enum = Interval(interval)
+    end = datetime.now(UTC)
+    start = end - timedelta(days=days)
+    sym_list = [s.strip() for s in symbols.split(",") if s.strip()]
+    provider = YahooHistoricalProvider()
+    by_sym: dict[str, list[Candle]] = {}
+    for sym in sym_list:
+        candles = provider.get_candles(sym, interval_enum, start, end)
+        if candles:
+            by_sym[sym] = candles
+    if not by_sym:
+        typer.echo("No candle data fetched.")
+        raise typer.Exit(code=1)
+
+    orch = OrchestratorAgent()
+    rep = orch.run_adaptation_cycle(
+        by_sym,
+        strategy_name=strategy,
+        profile=profile,
+        interval=interval_enum,
+        initial_capital=settings.initial_capital,
+        atr_period=_ATR_PERIOD_BY_PROFILE[profile],
+        max_candidates=max_candidates,
+    )
+    typer.echo(rep.as_text())
+
+
+@agents_app.command(name="run-portfolio-cycle")
+def agents_run_portfolio_cycle(
+    strategy: str = typer.Option(
+        "vol_scaled_momentum",
+        "--strategy",
+        help=(
+            "Portfolio strategy: vol_scaled_momentum, portfolio_breakout, "
+            "regime_adaptive_portfolio"
+        ),
+    ),
+    universe: str = typer.Option("nifty50", help="Universe preset (nifty50, nifty75)"),
+    years: int = typer.Option(10, help="Lookback history in years"),
+    profile: str = typer.Option("balanced", help="Strategy profile"),
+    max_candidates: int = typer.Option(2, help="Maximum EXPERIMENTAL repair candidates per cycle"),
+) -> None:
+    """Run the 11-step autonomous agent adaptation cycle on a portfolio strategy."""
+    from agents.orchestrator import OrchestratorAgent
+    from strategies.portfolio import DEFAULT_BENCHMARK, DEFAULT_SAFE_HAVEN
+
+    settings = get_settings()
+    profile = _normalize_profile(profile)
+    init_cap = max(100_000.0, settings.initial_capital)
+    by_sym, bench_c, haven_c = _load_portfolio_data(
+        universe=universe,
+        years=years,
+        safe_haven=DEFAULT_SAFE_HAVEN,
+        benchmark=DEFAULT_BENCHMARK,
+    )
+    orch = OrchestratorAgent()
+    rep = orch.run_portfolio_adaptation_cycle(
+        by_sym,
+        strategy_name=strategy,
+        profile=profile,
+        initial_capital=init_cap,
+        benchmark_candles=bench_c,
+        safe_haven_symbol=DEFAULT_SAFE_HAVEN,
+        safe_haven_candles=haven_c,
+        max_candidates=max_candidates,
+    )
+    typer.echo(rep.as_text())
+
+
+@agents_app.command(name="memory")
+def agents_memory(
+    limit: int = typer.Option(20, help="Number of recent agent decisions to display"),
+    strategy: str | None = typer.Option(None, help="Filter hypotheses by strategy name"),
+) -> None:
+    """Inspect persistent agent decisions and hypothesis history."""
+    from agents.memory import MemoryAgent
+
+    mem = MemoryAgent()
+    decisions = mem.recent_decisions(limit=limit)
+    failed = mem.get_failed_hypotheses(strategy_name=strategy)
+    validated = mem.get_validated_improvements(strategy_name=strategy)
+
+    typer.echo(
+        f"MemoryAgent: decisions={len(decisions)} validated_hypotheses={len(validated)} "
+        f"rejected_hypotheses={len(failed)}"
+    )
+    for d in decisions:
+        typer.echo(
+            f"  {d.timestamp.isoformat()[:19]} | {d.agent_role.value:<19} | "
+            f"{d.outcome:<14} | {d.summary}"
+        )
+
+
+@agents_app.command(name="registry")
+def agents_registry(
+    strategy: str | None = typer.Option(None, help="Filter versions by strategy name"),
+) -> None:
+    """List versioned strategies and governance lifecycle states."""
+    from agents.promotion import PromotionRegistry
+
+    reg = PromotionRegistry()
+    for rec in reg.list_versions(strategy_name=strategy):
+        typer.echo(
+            f"{rec.strategy_name:<28} v{rec.version:<12} | {rec.status.value:<13} | "
+            f"base=v{rec.base_version}"
+        )
+
+
+@agents_app.command(name="rollback")
+def agents_rollback(
+    strategy: str = typer.Option(..., "--strategy", help="Strategy name"),
+    version: str = typer.Option(..., "--version", help="Target version to restore"),
+    reason: str = typer.Option(..., "--reason", help="Audit reason for rollback"),
+) -> None:
+    """Roll back an active strategy version to a previously validated version."""
+    from agents.promotion import PromotionError, PromotionRegistry
+
+    reg = PromotionRegistry()
+    try:
+        restored = reg.rollback(
+            strategy, version, actor="cli_operator", reason=reason
+        )
+    except PromotionError as exc:
+        typer.echo(f"Rollback failed: {exc}")
+        raise typer.Exit(code=1) from None
+    typer.echo(
+        f"Rolled back {restored.strategy_name} to v{restored.version} "
+        f"(status={restored.status.value})."
+    )
+
+
+readiness_app = typer.Typer(
+    help="Phase 5: Evaluate real-capital readiness and manage human live approvals."
+)
+app.add_typer(readiness_app, name="readiness")
+
+
+@readiness_app.command(name="evaluate")
+def readiness_evaluate(
+    strategy: str = typer.Option(
+        "donchian_breakout", "--strategy", "-s", help="Strategy to evaluate for readiness"
+    ),
+    strategy_version: str | None = typer.Option(
+        None, "--version", help="Specific strategy version (defaults to latest approved/registered)"
+    ),
+    capital: float | None = typer.Option(
+        None,
+        "--capital",
+        help="Proposed pilot capital in INR (defaults to settings.initial_capital)",
+    ),
+    save_report: str | None = typer.Option(
+        None, "--save-report", help="Optional Markdown file path to write the readiness report"
+    ),
+    json_out: bool = typer.Option(False, "--json", help="Print JSON instead of text summary"),
+) -> None:
+    """Evaluate all 8 real-capital readiness gates (never enables live mode automatically)."""
+    import json as _json
+    from pathlib import Path as _Path
+
+    from risk.readiness import LiveApprovalManager, ReadinessEvaluator
+
+    settings = get_settings()
+    token = TokenStore().load()
+    token_valid = token is not None and token.is_valid()
+    evaluator = ReadinessEvaluator()
+    approval_mgr = LiveApprovalManager()
+    report = evaluator.evaluate(
+        strategy_name=strategy,
+        strategy_version=strategy_version,
+        settings=settings,
+        approval_manager=approval_mgr,
+        token_valid=token_valid,
+        proposed_capital_inr=capital,
+    )
+    if save_report:
+        out_path = report.save_markdown(_Path(save_report))
+        if not json_out:
+            typer.echo(f"Saved readiness report to {out_path}")
+
+    if json_out:
+        typer.echo(_json.dumps(report.to_dict(), indent=2))
+        return
+
+    badge = "READY FOR HUMAN APPROVAL" if report.ready else "NOT READY (SANDBOX ONLY)"
+    typer.echo(
+        f"Readiness [{report.strategy_name} v{report.strategy_version}]: {badge} "
+        f"| stage={report.current_stage.value} "
+        f"({report.summary['passed_checks']}/{report.summary['total_checks']} passed)"
+    )
+    for item in report.checks:
+        mark = "PASS" if item.passed else "FAIL"
+        typer.echo(f"  [{mark}] {item.label}: {item.details}")
+    for warn in report.warnings:
+        typer.echo(f"  WARN: {warn}")
+
+
+@readiness_app.command(name="status")
+def readiness_status(
+    strategy: str | None = typer.Option(
+        None, "--strategy", "-s", help="Optional strategy filter for recorded approvals"
+    ),
+) -> None:
+    """Show active and historical human live-capital approvals."""
+    from risk.readiness import LiveApprovalManager
+
+    mgr = LiveApprovalManager()
+    records = mgr.list_approvals()
+    if strategy:
+        records = [r for r in records if r.strategy_name == strategy]
+    settings = get_settings()
+    mode = "SANDBOX" if settings.upstox.sandbox else "LIVE (UPSTOX_SANDBOX=false)"
+    typer.echo(f"Broker mode: {mode}")
+    if not records:
+        typer.echo("Live approvals: none recorded (Sandbox/paper trading only).")
+        return
+    for rec in records:
+        if rec.revoked:
+            state = f"REVOKED by {rec.revoked_by}"
+        elif rec.is_expired():
+            state = "EXPIRED"
+        else:
+            state = "ACTIVE"
+        typer.echo(
+            f"  {rec.approval_id}: {rec.strategy_name} v{rec.strategy_version} | "
+            f"{state} | by={rec.approved_by} | cap=Rs {rec.max_capital_inr:,.2f} | "
+            f"expires={rec.expires_at}"
+        )
+
+
+@readiness_app.command(name="approve")
+def readiness_approve(
+    strategy: str = typer.Option(..., "--strategy", "-s", help="Strategy to approve for pilot"),
+    approved_by: str = typer.Option(
+        ..., "--approved-by", help="Human operator name/identifier granting explicit approval"
+    ),
+    max_capital: float = typer.Option(
+        25_000.0, "--max-capital", help="Maximum pilot capital in INR"
+    ),
+    strategy_version: str | None = typer.Option(None, "--version", help="Strategy version"),
+    valid_days: int = typer.Option(14, "--valid-days", help="Approval validity window in days"),
+    notes: str = typer.Option("", "--notes", help="Approval rationale / sign-off notes"),
+) -> None:
+    """Record explicit human sign-off for limited live pilot ONLY if all 8 readiness gates pass."""
+    from risk.readiness import ApprovalError, LiveApprovalManager, ReadinessEvaluator
+
+    settings = get_settings()
+    token = TokenStore().load()
+    report = ReadinessEvaluator().evaluate(
+        strategy_name=strategy,
+        strategy_version=strategy_version,
+        settings=settings,
+        token_valid=token is not None and token.is_valid(),
+        proposed_capital_inr=max_capital,
+    )
+    mgr = LiveApprovalManager()
+    try:
+        record = mgr.grant_approval(
+            approved_by=approved_by,
+            strategy_name=report.strategy_name,
+            strategy_version=report.strategy_version,
+            max_capital_inr=max_capital,
+            readiness_report=report,
+            valid_days=valid_days,
+            notes=notes,
+        )
+    except ApprovalError as exc:
+        typer.echo(f"LIVE APPROVAL DENIED: {exc}")
+        raise typer.Exit(code=1) from exc
+
+    typer.echo(
+        f"LIVE APPROVAL GRANTED: {record.approval_id} for {record.strategy_name} "
+        f"v{record.strategy_version} (cap=Rs {record.max_capital_inr:,.2f}, "
+        f"by={record.approved_by}, expires={record.expires_at})."
+    )
+
+
+@readiness_app.command(name="revoke")
+def readiness_revoke(
+    approval_id: str | None = typer.Option(
+        None, "--id", help="Specific approval ID to revoke (omit to revoke all active approvals)"
+    ),
+    revoked_by: str = typer.Option("cli_operator", "--by", help="Operator revoking approval"),
+    reason: str = typer.Option("manual_revocation", "--reason", help="Audit reason"),
+) -> None:
+    """Revoke live-capital human approval immediately, reverting to Sandbox-only."""
+    from risk.readiness import LiveApprovalManager
+
+    changed = LiveApprovalManager().revoke_approval(
+        approval_id=approval_id,
+        revoked_by=revoked_by,
+        reason=reason,
+    )
+    if not changed:
+        typer.echo("No active live approvals matched for revocation.")
+        return
+    revoked_ids = ", ".join(r.approval_id for r in changed)
+    typer.echo(f"Revoked {len(changed)} live approval(s): {revoked_ids}")
 
 
 @app.command()
@@ -1294,6 +1863,17 @@ def live(
             "the Upstox Developer Apps sandbox section, add it to .env, then rerun."
         )
         raise typer.Exit(code=1)
+    if not settings.upstox.sandbox:
+        from risk.readiness import LiveApprovalManager
+
+        approved, reason = LiveApprovalManager().verify_live_deployment(
+            strategy_name=strategy,
+            capital_inr=settings.initial_capital,
+        )
+        if not approved:
+            typer.echo(f"LIVE CAPITAL BLOCKED: {reason}")
+            raise typer.Exit(code=1)
+        typer.echo(f"Live-capital human approval verified: {reason}")
 
     if reset:
         StateStore().clear()
@@ -1318,6 +1898,7 @@ def live(
                 poll_interval_seconds=settings.execution.order_poll_interval_seconds,
                 cancel_unfilled_after_polls=settings.execution.cancel_unfilled_after_polls,
                 journal_path=DEFAULT_ORDER_JOURNAL_PATH,
+                allow_simulated_fills=settings.upstox.sandbox,
             ),
             event_handler=combined_handler,
         )

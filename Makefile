@@ -4,10 +4,10 @@ install:
 	pip install -e ".[dev]"
 
 lint:
-	ruff check backend backtesting broker risk strategies tests
+	ruff check agents backend backtesting broker risk strategies tests
 
 type:
-	mypy backend backtesting broker risk strategies
+	mypy agents backend backtesting broker risk strategies
 
 test:
 	pytest

@@ -116,3 +116,53 @@ def test_live_help_exposes_phase3_safety_flags() -> None:
         "--reconcile-every",
     ):
         assert flag in res.stdout
+
+
+def test_agents_cli_commands() -> None:
+    help_res = runner.invoke(app, ["agents", "--help"], env={"COLUMNS": "200", "NO_COLOR": "1"})
+    assert help_res.exit_code == 0
+    for cmd in ("run-cycle", "memory", "registry", "rollback"):
+        assert cmd in help_res.stdout
+
+    reg_res = runner.invoke(app, ["agents", "registry"])
+    assert reg_res.exit_code == 0
+    assert "donchian_breakout" in reg_res.stdout
+
+    mem_res = runner.invoke(app, ["agents", "memory"])
+    assert mem_res.exit_code == 0
+    assert "MemoryAgent:" in mem_res.stdout
+
+
+def test_readiness_cli_and_live_mode_approval_guard(monkeypatch) -> None:
+    help_res = runner.invoke(
+        app, ["readiness", "--help"], env={"COLUMNS": "200", "NO_COLOR": "1"}
+    )
+    assert help_res.exit_code == 0
+    for cmd in ("evaluate", "status", "approve", "revoke"):
+        assert cmd in help_res.stdout
+
+    eval_res = runner.invoke(app, ["readiness", "evaluate", "--strategy", "donchian_breakout"])
+    assert eval_res.exit_code == 0
+    assert "NOT READY (SANDBOX ONLY)" in eval_res.stdout
+
+    status_res = runner.invoke(app, ["readiness", "status"])
+    assert status_res.exit_code == 0
+    assert "SANDBOX" in status_res.stdout
+
+    # Switching UPSTOX_SANDBOX=false without explicit human approval must fail fast.
+    from broker.token_store import TokenStore
+
+    future = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
+    monkeypatch.setattr(TokenStore, "load", lambda self: StoredToken("valid-token", future))
+    monkeypatch.setattr(
+        "backend.cli.get_settings",
+        lambda: Settings(
+            upstox=UpstoxSettings(sandbox=False, client_id="cid", client_secret="sec")
+        ),
+    )
+    live_res = runner.invoke(
+        app, ["live", "--strategy", "donchian_breakout", "-s", "NSE_EQ|INE002A01018"]
+    )
+    assert live_res.exit_code == 1
+    assert "LIVE CAPITAL BLOCKED" in live_res.stdout
+

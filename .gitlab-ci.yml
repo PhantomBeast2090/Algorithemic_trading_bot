@@ -11,12 +11,12 @@ default:
 lint:
   stage: quality
   script:
-    - ruff check backend backtesting broker risk strategies tests
+    - ruff check agents backend backtesting broker risk strategies tests
 
 type-check:
   stage: quality
   script:
-    - mypy backend backtesting broker risk strategies
+    - mypy agents backend backtesting broker risk strategies
 
 unit-tests:
   stage: test
