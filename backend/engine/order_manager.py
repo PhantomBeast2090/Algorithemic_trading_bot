@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import math
 import os
 import time
 from collections.abc import Callable
@@ -27,8 +28,15 @@ from uuid import uuid4
 
 from backend.logging_config import get_logger
 from broker.base import Broker, OrderBookBroker
-from broker.errors import BrokerError, OrderAmbiguousError, OrderError, RateLimitError
+from broker.errors import (
+    BrokerError,
+    InvalidExecutionPriceError,
+    OrderAmbiguousError,
+    OrderError,
+    RateLimitError,
+)
 from broker.models import (
+    FillSource,
     Order,
     OrderRequest,
     OrderSide,
@@ -96,6 +104,17 @@ class ManagedOrder:
     status_message: str = ""
     attempts: int = 0
     events: list[OrderEvent] = field(default_factory=list)
+    fill_source: FillSource = FillSource.UNAVAILABLE
+    broker_average_price: float = 0.0
+    broker_status_raw: str = ""
+    reference_price: float = 0.0
+    estimated_slippage_pct: float = 0.0
+    estimated_slippage_amount: float = 0.0
+    estimated_charges: float = 0.0
+
+    @property
+    def is_simulated_fill(self) -> bool:
+        return self.fill_source is FillSource.SIMULATED
 
     @property
     def remaining_quantity(self) -> int:
@@ -145,6 +164,14 @@ class ManagedOrder:
             "attempts": self.attempts,
             "created_at": self.created_at.isoformat(),
             "updated_at": self.updated_at.isoformat(),
+            "fill_source": self.fill_source.value,
+            "broker_average_price": self.broker_average_price,
+            "broker_status_raw": self.broker_status_raw,
+            "reference_price": self.reference_price,
+            "estimated_slippage_pct": self.estimated_slippage_pct,
+            "estimated_slippage_amount": self.estimated_slippage_amount,
+            "estimated_charges": self.estimated_charges,
+            "is_simulated_fill": self.is_simulated_fill,
             "events": [e.to_dict() for e in self.events],
         }
 
@@ -154,6 +181,11 @@ class ManagedOrder:
         events = [
             OrderEvent.from_dict(e) for e in events_raw if isinstance(e, dict)
         ]
+        raw_source = str(raw.get("fill_source", FillSource.UNAVAILABLE.value))
+        try:
+            fill_source = FillSource(raw_source)
+        except ValueError:
+            fill_source = FillSource.UNAVAILABLE
         return cls(
             client_order_id=str(raw["client_order_id"]),
             idempotency_key=str(raw["idempotency_key"]),
@@ -174,6 +206,13 @@ class ManagedOrder:
             created_at=datetime.fromisoformat(str(raw["created_at"])),
             updated_at=datetime.fromisoformat(str(raw["updated_at"])),
             events=events,
+            fill_source=fill_source,
+            broker_average_price=float(raw.get("broker_average_price", 0.0)),
+            broker_status_raw=str(raw.get("broker_status_raw", "")),
+            reference_price=float(raw.get("reference_price", 0.0)),
+            estimated_slippage_pct=float(raw.get("estimated_slippage_pct", 0.0)),
+            estimated_slippage_amount=float(raw.get("estimated_slippage_amount", 0.0)),
+            estimated_charges=float(raw.get("estimated_charges", 0.0)),
         )
 
 
@@ -195,6 +234,7 @@ class OrderManagerConfig:
     max_submit_retries: int = 2
     retry_backoff_seconds: float = 0.0
     journal_path: Path | None = None
+    allow_simulated_fills: bool = False
 
 
 def _default_now() -> datetime:
@@ -299,6 +339,9 @@ class OrderManager:
         price: float = 0.0,
         trigger_price: float = 0.0,
         reason: str = "",
+        reference_price: float = 0.0,
+        simulated_slippage_pct: float = 0.0,
+        estimated_charges_fn: Callable[[float, int, bool], float] | None = None,
     ) -> ManagedOrder:
         if quantity <= 0:
             raise ValueError(f"Order quantity must be > 0, got {quantity}")
@@ -427,7 +470,16 @@ class OrderManager:
                 self._mark_rejected(managed, "order submission failed")
                 return managed
 
-            self._apply_broker_order(managed, broker_order, emit_events=True)
+            if broker_order.fill_source is FillSource.SIMULATED:
+                self._apply_simulated_sandbox_fill(
+                    managed,
+                    broker_order,
+                    reference_price=reference_price,
+                    simulated_slippage_pct=simulated_slippage_pct,
+                    estimated_charges_fn=estimated_charges_fn,
+                )
+            else:
+                self._apply_broker_order(managed, broker_order, emit_events=True)
             self._save_journal()
 
             polls = 0
@@ -517,6 +569,129 @@ class OrderManager:
             },
         )
 
+    def _apply_simulated_sandbox_fill(
+        self,
+        managed: ManagedOrder,
+        broker_order: Order,
+        *,
+        reference_price: float,
+        simulated_slippage_pct: float,
+        estimated_charges_fn: Callable[[float, int, bool], float] | None,
+    ) -> None:
+        ts = broker_order.updated_at or self._now()
+        if broker_order.order_id:
+            managed.broker_order_id = broker_order.order_id
+        managed.broker_status_raw = broker_order.broker_status_raw or "open pending"
+        managed.broker_average_price = 0.0
+
+        if not self._config.allow_simulated_fills:
+            msg = (
+                "invalid_execution_price: broker returned simulated sandbox order without "
+                "actual fill price and allow_simulated_fills=False"
+            )
+            managed.status = OrderStatus.UNKNOWN
+            managed.fill_source = FillSource.UNAVAILABLE
+            managed.status_message = msg
+            managed.updated_at = ts
+            managed.events.append(OrderEvent(ts, OrderStatus.UNKNOWN, 0, 0.0, msg))
+            self._save_journal()
+            self._emit(
+                "execution_price_validation_failed",
+                {
+                    "token": managed.instrument_token,
+                    "client_order_id": managed.client_order_id,
+                    "broker_order_id": managed.broker_order_id,
+                    "reason": msg,
+                },
+            )
+            raise InvalidExecutionPriceError(msg)
+
+        if not math.isfinite(reference_price) or reference_price <= 0:
+            msg = (
+                "invalid_execution_price: simulated sandbox fill requires finite "
+                f"reference_price > 0, got {reference_price}"
+            )
+            managed.status = OrderStatus.UNKNOWN
+            managed.fill_source = FillSource.UNAVAILABLE
+            managed.status_message = msg
+            managed.updated_at = ts
+            managed.events.append(OrderEvent(ts, OrderStatus.UNKNOWN, 0, 0.0, msg))
+            self._save_journal()
+            self._emit(
+                "execution_price_validation_failed",
+                {
+                    "token": managed.instrument_token,
+                    "client_order_id": managed.client_order_id,
+                    "broker_order_id": managed.broker_order_id,
+                    "reason": msg,
+                },
+            )
+            raise InvalidExecutionPriceError(msg)
+
+        slip = max(0.0, simulated_slippage_pct)
+        sim_px = (
+            reference_price * (1.0 + slip)
+            if managed.side is OrderSide.BUY
+            else reference_price * (1.0 - slip)
+        )
+        if not math.isfinite(sim_px) or sim_px <= 0:
+            msg = f"invalid_execution_price: computed simulated fill price {sim_px} <= 0"
+            managed.status = OrderStatus.UNKNOWN
+            managed.fill_source = FillSource.UNAVAILABLE
+            managed.status_message = msg
+            managed.updated_at = ts
+            managed.events.append(OrderEvent(ts, OrderStatus.UNKNOWN, 0, 0.0, msg))
+            self._save_journal()
+            raise InvalidExecutionPriceError(msg)
+
+        est_slip_amt = abs(sim_px - reference_price) * managed.requested_quantity
+        is_buy = managed.side is OrderSide.BUY
+        est_chg = (
+            float(estimated_charges_fn(sim_px, managed.requested_quantity, is_buy))
+            if estimated_charges_fn is not None
+            else 0.0
+        )
+        managed.fill_source = FillSource.SIMULATED
+        managed.reference_price = reference_price
+        managed.estimated_slippage_pct = slip
+        managed.estimated_slippage_amount = est_slip_amt
+        managed.estimated_charges = est_chg
+        managed.average_price = sim_px
+        managed.filled_quantity = managed.requested_quantity
+        managed.status = OrderStatus.COMPLETE
+        managed.status_message = "simulated_sandbox_fill"
+        managed.updated_at = ts
+        managed.events.append(
+            OrderEvent(
+                ts,
+                OrderStatus.COMPLETE,
+                managed.filled_quantity,
+                sim_px,
+                "simulated_sandbox_fill",
+            )
+        )
+        self._emit(
+            "order_filled",
+            {
+                "token": managed.instrument_token,
+                "client_order_id": managed.client_order_id,
+                "order_id": managed.broker_order_id or managed.client_order_id,
+                "side": managed.side.value,
+                "requested_quantity": managed.requested_quantity,
+                "filled_quantity": managed.filled_quantity,
+                "average_price": sim_px,
+                "broker_average_price": 0.0,
+                "broker_status_raw": managed.broker_status_raw,
+                "fill_source": FillSource.SIMULATED.value,
+                "is_estimated": True,
+                "estimated_slippage_pct": slip,
+                "estimated_slippage_amount": est_slip_amt,
+                "estimated_charges": est_chg,
+                "status": OrderStatus.COMPLETE.value,
+                "reason": managed.reason,
+            },
+        )
+
     def _apply_broker_order(
         self, managed: ManagedOrder, broker_order: Order, *, emit_events: bool
     ) -> bool:
@@ -525,6 +700,8 @@ class OrderManager:
 
         if broker_order.order_id:
             managed.broker_order_id = broker_order.order_id
+        if broker_order.broker_status_raw:
+            managed.broker_status_raw = broker_order.broker_status_raw
         filled = max(0, min(broker_order.filled_quantity, managed.requested_quantity))
         status = broker_order.status
         if 0 < filled < managed.requested_quantity and status in {
@@ -534,14 +711,63 @@ class OrderManager:
             status = OrderStatus.PARTIALLY_FILLED
 
         ts = broker_order.updated_at or self._now()
+
+        if broker_order.average_price > 0 and math.isfinite(broker_order.average_price):
+            managed.broker_average_price = broker_order.average_price
+            managed.average_price = broker_order.average_price
+
+        if (status is OrderStatus.COMPLETE or filled > 0) and (
+            not math.isfinite(managed.average_price) or managed.average_price <= 0
+        ):
+            msg = (
+                "invalid_execution_price: broker reported "
+                f"status={status.value} filled={filled} with invalid "
+                f"average_price={broker_order.average_price}"
+            )
+            managed.filled_quantity = filled
+            managed.broker_average_price = broker_order.average_price
+            managed.fill_source = FillSource.UNAVAILABLE
+            managed.status = OrderStatus.UNKNOWN
+            managed.status_message = msg
+            managed.updated_at = ts
+            managed.events.append(
+                OrderEvent(ts, OrderStatus.UNKNOWN, filled, 0.0, msg)
+            )
+            self._save_journal()
+            log.error(
+                "order_invalid_execution_price",
+                client_order_id=managed.client_order_id,
+                broker_order_id=managed.broker_order_id,
+                token=managed.instrument_token,
+                filled=filled,
+                average_price=broker_order.average_price,
+            )
+            if emit_events:
+                self._emit(
+                    "execution_price_validation_failed",
+                    {
+                        "token": managed.instrument_token,
+                        "client_order_id": managed.client_order_id,
+                        "broker_order_id": managed.broker_order_id,
+                        "filled_quantity": filled,
+                        "average_price": broker_order.average_price,
+                        "reason": msg,
+                    },
+                )
+            raise InvalidExecutionPriceError(msg)
+
         changed = (
             status is not prev_status
             or filled != prev_filled
             or broker_order.status_message != managed.status_message
         )
         managed.filled_quantity = filled
-        if broker_order.average_price > 0:
-            managed.average_price = broker_order.average_price
+        if filled > 0 and managed.average_price > 0:
+            managed.fill_source = (
+                FillSource.SIMULATED
+                if broker_order.fill_source is FillSource.SIMULATED
+                else FillSource.ACTUAL_BROKER
+            )
         managed.status = status
         if broker_order.status_message:
             managed.status_message = broker_order.status_message
@@ -566,6 +792,9 @@ class OrderManager:
                     "requested_quantity": managed.requested_quantity,
                     "filled_quantity": managed.filled_quantity,
                     "average_price": managed.average_price,
+                    "broker_average_price": managed.broker_average_price,
+                    "fill_source": managed.fill_source.value,
+                    "is_estimated": managed.is_simulated_fill,
                     "status": managed.status.value,
                     "reason": managed.status_message or managed.reason,
                 }
@@ -597,6 +826,8 @@ class OrderManager:
                 continue
             try:
                 updated.append(self.sync_order(client_id))
+            except InvalidExecutionPriceError:
+                raise
             except BrokerError as exc:
                 log.warning(
                     "sync_open_order_failed",

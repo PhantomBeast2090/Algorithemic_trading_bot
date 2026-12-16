@@ -12,6 +12,7 @@ with corrupted state.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -20,6 +21,7 @@ from backend.engine.order_manager import OrderDiscrepancy, OrderManager
 from backend.engine.portfolio import Portfolio, ReconciliationReport
 from backend.logging_config import get_logger
 from broker.base import Broker
+from broker.models import OrderStatus
 from risk.kill_switch import KillSwitch
 
 log = get_logger("engine.reconciler")
@@ -153,14 +155,33 @@ class PositionReconciler:
                     )
                 )
 
-        is_clean = acc.is_reconciled and not discrepancies
+        order_discrepancies: list[OrderDiscrepancy] = []
+        for managed in order_manager.order_history():
+            if (managed.filled_quantity > 0 or managed.status is OrderStatus.COMPLETE) and (
+                not math.isfinite(managed.average_price) or managed.average_price <= 0
+            ):
+                order_discrepancies.append(
+                    OrderDiscrepancy(
+                        client_order_id=managed.client_order_id,
+                        broker_order_id=managed.broker_order_id,
+                        instrument_token=managed.instrument_token,
+                        kind="invalid_execution_price",
+                        message=(
+                            f"Order {managed.client_order_id} ({managed.status.value}, "
+                            f"filled={managed.filled_quantity}) has invalid "
+                            f"average_price={managed.average_price}"
+                        ),
+                    )
+                )
+
+        is_clean = acc.is_reconciled and not discrepancies and not order_discrepancies
         report = BrokerReconciliationReport(
             timestamp=ts,
             source="order_ledger",
             is_clean=is_clean,
             accounting_report=acc,
             discrepancies=discrepancies,
-            order_discrepancies=[],
+            order_discrepancies=order_discrepancies,
         )
         self._maybe_engage_kill_switch(report, ts)
         return report

@@ -40,6 +40,14 @@ class OrderStatus(StrEnum):
     UNKNOWN = "UNKNOWN"
 
 
+class FillSource(StrEnum):
+    """Origin of an order's reported execution price."""
+
+    ACTUAL_BROKER = "actual_broker"
+    SIMULATED = "simulated"
+    UNAVAILABLE = "unavailable"
+
+
 @dataclass(slots=True)
 class OrderRequest:
     """A broker-agnostic request to place an order."""
@@ -73,6 +81,8 @@ class Order:
     client_order_id: str | None = None
     status_message: str = ""
     updated_at: datetime | None = None
+    fill_source: FillSource = FillSource.ACTUAL_BROKER
+    broker_status_raw: str = ""
 
 
 @dataclass(slots=True)

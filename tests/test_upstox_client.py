@@ -15,7 +15,7 @@ from broker.errors import (
     OrderError,
     TokenExpiredError,
 )
-from broker.models import OrderRequest, OrderSide, OrderStatus
+from broker.models import FillSource, OrderRequest, OrderSide, OrderStatus
 from broker.token_store import StoredToken, TokenStore
 from broker.upstox.client import UpstoxClient
 
@@ -57,8 +57,12 @@ def test_place_order_uses_sandbox_and_parses(tmp_path: Path) -> None:
         OrderRequest(instrument_token="NSE_EQ|INE002A01018", side=OrderSide.BUY, quantity=1)
     )
     assert order.order_id == "OID1"
-    assert order.filled_quantity == 1
+    # Truthful sandbox acceptance: no exchange fill price or filled qty is fabricated.
+    assert order.status is OrderStatus.PENDING
+    assert order.filled_quantity == 0
     assert order.average_price == 0.0
+    assert order.fill_source is FillSource.SIMULATED
+    assert order.broker_status_raw == "open pending"
 
 
 def test_sandbox_order_requires_sandbox_token(tmp_path: Path) -> None:

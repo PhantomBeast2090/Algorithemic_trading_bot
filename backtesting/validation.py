@@ -170,6 +170,10 @@ def scaled_cost_model(base: CostModel, multiplier: float) -> CostModel:
         sebi_pct=base.sebi_pct * multiplier,
         stamp_duty_pct_buy=base.stamp_duty_pct_buy * multiplier,
         gst_pct=base.gst_pct,
+        ipft_pct=base.ipft_pct * multiplier,
+        schedule_name=base.schedule_name,
+        stt_pct_buy=base.stt_pct_buy * multiplier,
+        dp_charge_sell=base.dp_charge_sell * multiplier,
     )
 
 

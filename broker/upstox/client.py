@@ -32,6 +32,7 @@ from broker.errors import (
     TokenExpiredError,
 )
 from broker.models import (
+    FillSource,
     Funds,
     Order,
     OrderRequest,
@@ -320,6 +321,8 @@ class UpstoxClient:
                 client_order_id=request.client_order_id,
                 status_message=msg,
                 updated_at=now,
+                fill_source=FillSource.UNAVAILABLE,
+                broker_status_raw=broker_order_status,
             )
 
         if not order_id:
@@ -334,20 +337,26 @@ class UpstoxClient:
                 except OrderError as exc:
                     if "[404]" not in str(exc) and "[405]" not in str(exc):
                         raise
+            # Upstox Sandbox accepts orders into "open pending" without matching an
+            # exchange fill or reporting an execution price. Never fabricate COMPLETE
+            # with average_price=0.0; mark provenance as SIMULATED for explicit paper modeling.
             return Order(
                 order_id=order_id,
                 instrument_token=request.instrument_token,
                 side=request.side,
                 quantity=request.quantity,
-                filled_quantity=request.quantity,
-                status=OrderStatus.COMPLETE,
-                average_price=request.price,
+                filled_quantity=0,
+                status=OrderStatus.PENDING,
+                average_price=0.0,
                 order_type=request.order_type,
                 product=request.product,
                 tag=tag,
                 placed_at=now,
                 client_order_id=request.client_order_id,
+                status_message="sandbox_accepted_no_exchange_match",
                 updated_at=now,
+                fill_source=FillSource.SIMULATED,
+                broker_status_raw="open pending",
             )
 
         fetched = self.get_order(order_id)
@@ -379,6 +388,12 @@ class UpstoxClient:
     def get_order(self, order_id: str) -> Order:
         data = self._request("GET", "/order/details", params={"order_id": order_id})
         return self._parse_order(data.get("data", {}))
+
+    def get_order_history(self, order_id: str) -> list[dict[str, Any]]:
+        """Fetch raw state-transition history events for an order ID."""
+        data = self._request("GET", "/order/history", params={"order_id": order_id})
+        rows = data.get("data", []) or []
+        return [item for item in rows if isinstance(item, dict)]
 
     def get_orders(self) -> list[Order]:
         """Return all orders for the current session (full broker order book)."""
@@ -509,6 +524,13 @@ class UpstoxClient:
                 placed_at = None
 
         tag = raw.get("tag")
+        raw_status = str(raw.get("status") or "")
+        avg_px = float(raw.get("average_price") or 0.0)
+        fill_source = (
+            FillSource.ACTUAL_BROKER
+            if (filled_quantity > 0 and avg_px > 0)
+            else FillSource.UNAVAILABLE
+        )
         return Order(
             order_id=str(raw.get("order_id", "")),
             instrument_token=str(raw.get("instrument_token", "")),
@@ -516,7 +538,7 @@ class UpstoxClient:
             quantity=quantity,
             filled_quantity=filled_quantity,
             status=status,
-            average_price=float(raw.get("average_price") or 0.0),
+            average_price=avg_px,
             order_type=OrderType(raw.get("order_type", "MARKET"))
             if raw.get("order_type") in {t.value for t in OrderType}
             else OrderType.MARKET,
@@ -526,6 +548,8 @@ class UpstoxClient:
             tag=str(tag) if tag is not None else None,
             placed_at=placed_at,
             status_message=str(raw.get("status_message") or ""),
+            fill_source=fill_source,
+            broker_status_raw=raw_status,
         )
 
     @staticmethod
@@ -549,6 +573,13 @@ def _map_status(raw: str) -> OrderStatus:
         "rejected": OrderStatus.REJECTED,
         "cancelled": OrderStatus.CANCELLED,
         "pending": OrderStatus.PENDING,
+        "open pending": OrderStatus.PENDING,
+        "validation pending": OrderStatus.PENDING,
+        "put order req received": OrderStatus.PENDING,
+        "put order req": OrderStatus.PENDING,
+        "after market order req received": OrderStatus.PENDING,
+        "modify pending": OrderStatus.PENDING,
+        "cancel pending": OrderStatus.PENDING,
         "trigger pending": OrderStatus.OPEN,
         "partially filled": OrderStatus.PARTIALLY_FILLED,
         "partial": OrderStatus.PARTIALLY_FILLED,

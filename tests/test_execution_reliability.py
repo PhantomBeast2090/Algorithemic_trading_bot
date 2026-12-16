@@ -17,6 +17,7 @@ from backend.engine.state_store import StateStore
 from backend.marketdata.models import Candle, Interval, Tick
 from backtesting.costs import CostModel
 from broker.models import (
+    FillSource,
     Funds,
     Order,
     OrderRequest,
@@ -34,6 +35,8 @@ from strategies.base import Signal, SignalType, Strategy
 
 
 class _FlexibleBroker:
+    is_sandbox = True
+
     def __init__(self) -> None:
         self.placed: list[OrderRequest] = []
         self.orders: dict[str, Order] = {}
@@ -67,13 +70,15 @@ class _FlexibleBroker:
             instrument_token=request.instrument_token,
             side=request.side,
             quantity=request.quantity,
-            filled_quantity=request.quantity,
-            status=OrderStatus.COMPLETE,
-            average_price=0.0,  # forces sandbox slippage fallback when 0
+            filled_quantity=0,
+            status=OrderStatus.PENDING,
+            average_price=0.0,
             order_type=request.order_type,
             product=request.product,
             tag=request.client_order_id or request.tag,
             client_order_id=request.client_order_id,
+            fill_source=FillSource.SIMULATED,
+            broker_status_raw="open pending",
         )
         self.orders[oid] = o
         return o

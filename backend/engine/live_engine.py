@@ -26,7 +26,7 @@ from backend.engine.monitoring import (
     TradingEventHandler,
     chain_event_handlers,
 )
-from backend.engine.order_manager import ManagedOrder, OrderManager
+from backend.engine.order_manager import ManagedOrder, OrderManager, OrderManagerConfig
 from backend.engine.portfolio import Portfolio
 from backend.engine.reconciler import BrokerReconciliationReport, PositionReconciler
 from backend.engine.state_store import StateStore
@@ -36,8 +36,8 @@ from backend.marketdata.models import Candle, Interval, Tick
 from backtesting.costs import CostModel
 from backtesting.session import NSE_SESSION, SessionConfig, is_at_or_after_square_off
 from broker.base import Broker
-from broker.errors import OrderAmbiguousError
-from broker.models import OrderSide, OrderStatus
+from broker.errors import InvalidExecutionPriceError, OrderAmbiguousError
+from broker.models import FillSource, OrderSide, OrderStatus
 from risk.kill_switch import KillSwitch
 from risk.limits import HaltReason
 from risk.manager import RiskManager
@@ -92,7 +92,13 @@ class LiveTradingEngine:
         if order_manager is not None:
             self._orders = order_manager
         else:
-            self._orders = OrderManager(broker, event_handler=self._emit)
+            self._orders = OrderManager(
+                broker,
+                config=OrderManagerConfig(
+                    allow_simulated_fills=bool(getattr(broker, "is_sandbox", False)),
+                ),
+                event_handler=self._emit,
+            )
 
         self._strategy = strategy
         self._risk = risk
@@ -354,19 +360,29 @@ class LiveTradingEngine:
         elif signal.type is SignalType.EXIT_LONG:
             self._emit("exit_skipped", {"token": token, "reason": "no_open_position"})
 
-    def _effective_fill_price(
-        self, order_avg_price: float, ref_price: float, side: OrderSide
-    ) -> float:
-        if order_avg_price > 0:
-            return order_avg_price
-        if side is OrderSide.BUY:
-            return ref_price * (1.0 + self._slippage_pct)
-        return ref_price * (1.0 - self._slippage_pct)
+    @staticmethod
+    def _validated_fill_price(managed: ManagedOrder) -> float:
+        px = managed.average_price
+        if not math.isfinite(px) or px <= 0:
+            raise InvalidExecutionPriceError(
+                f"Order {managed.client_order_id} ({managed.status.value}) has invalid "
+                f"execution price {px}; refusing silent market-price fallback."
+            )
+        return px
 
     def _trade_cost(self, price: float, quantity: int, *, is_buy: bool) -> float:
         if self._cost_model is None or price <= 0 or quantity <= 0:
             return 0.0
         return self._cost_model.charges(price=price, quantity=quantity, is_buy=is_buy)
+
+    def _charges_breakdown(
+        self, price: float, quantity: int, *, is_buy: bool
+    ) -> dict[str, Any] | None:
+        if self._cost_model is None or price <= 0 or quantity <= 0:
+            return None
+        return self._cost_model.itemized_charges(
+            price=price, quantity=quantity, is_buy=is_buy
+        ).to_dict()
 
     def _enter_long(self, candle: Candle, atr_value: float | None) -> None:
         token = candle.instrument_token
@@ -446,7 +462,18 @@ class LiveTradingEngine:
                 OrderSide.BUY,
                 idempotency_key=idem_key,
                 reason="entry_signal",
+                reference_price=candle.close,
+                simulated_slippage_pct=self._slippage_pct,
+                estimated_charges_fn=lambda px, q, is_buy: self._trade_cost(
+                    px, q, is_buy=is_buy
+                ),
             )
+        except InvalidExecutionPriceError as exc:
+            self._risk.halt(HaltReason.RECONCILIATION_DRIFT)
+            log.error("entry_invalid_execution_price", token=token, error=str(exc))
+            self._emit("execution_price_validation_failed", {"token": token, "reason": str(exc)})
+            self._strategy.on_position_closed(token, was_rejected=True)
+            return
         except OrderAmbiguousError as exc:
             self._risk.halt(HaltReason.RECONCILIATION_DRIFT)
             log.error("entry_order_ambiguous", token=token, error=str(exc))
@@ -460,17 +487,26 @@ class LiveTradingEngine:
             return
 
         if managed.filled_quantity > 0:
+            try:
+                fill_price = self._validated_fill_price(managed)
+            except InvalidExecutionPriceError as exc:
+                self._risk.halt(HaltReason.RECONCILIATION_DRIFT)
+                log.error("entry_invalid_execution_price", token=token, error=str(exc))
+                self._emit(
+                    "execution_price_validation_failed", {"token": token, "reason": str(exc)}
+                )
+                self._strategy.on_position_closed(token, was_rejected=True)
+                return
             self._apply_buy_fill(
                 token=token,
                 qty=managed.filled_quantity,
-                fill_price=self._effective_fill_price(
-                    managed.average_price, candle.close, OrderSide.BUY
-                ),
+                fill_price=fill_price,
                 ref_price=candle.close,
                 stop_price=plan.stop_price,
                 bar_time=candle.start_time,
                 order_id=managed.broker_order_id or managed.client_order_id,
                 requested_qty=managed.requested_quantity,
+                managed=managed,
             )
 
         if managed.is_active:
@@ -496,8 +532,10 @@ class LiveTradingEngine:
         bar_time: datetime,
         order_id: str,
         requested_qty: int,
+        managed: ManagedOrder | None = None,
     ) -> None:
         entry_cost = self._trade_cost(fill_price, qty, is_buy=True)
+        breakdown = self._charges_breakdown(fill_price, qty, is_buy=True)
         had_pos = self._portfolio.has_position(token)
         if not had_pos:
             self._risk.open_registered()
@@ -510,6 +548,20 @@ class LiveTradingEngine:
         )
         self._entry_bar_time[token] = bar_time
         self._state_store.save(self._portfolio)
+        is_sim = managed.is_simulated_fill if managed is not None else False
+        fill_src = (
+            managed.fill_source.value if managed is not None else FillSource.ACTUAL_BROKER.value
+        )
+        slip_pct = (
+            managed.estimated_slippage_pct
+            if managed is not None and is_sim
+            else self._slippage_pct if is_sim else 0.0
+        )
+        slip_amt = (
+            managed.estimated_slippage_amount
+            if managed is not None
+            else (abs(fill_price - ref_price) * qty if is_sim else 0.0)
+        )
         self._emit(
             "position_opened",
             {
@@ -518,8 +570,18 @@ class LiveTradingEngine:
                 "requested_quantity": requested_qty,
                 "entry": fill_price,
                 "reference_price": ref_price,
+                "broker_average_price": (
+                    managed.broker_average_price if managed is not None else fill_price
+                ),
+                "fill_source": fill_src,
+                "is_simulated_fill": is_sim,
+                "estimated_slippage_pct": slip_pct,
+                "estimated_slippage_amount": slip_amt,
                 "stop": stop_price,
                 "cost": entry_cost,
+                "estimated_charges": entry_cost if breakdown is not None else 0.0,
+                "costs_are_estimated": self._cost_model is not None,
+                "charges_breakdown": breakdown,
                 "order_id": order_id,
                 "equity": self._portfolio.equity({**self._last_prices, token: fill_price}),
             },
@@ -545,7 +607,21 @@ class LiveTradingEngine:
                 OrderSide.SELL,
                 idempotency_key=idem_key,
                 reason=reason,
+                reference_price=exit_price,
+                simulated_slippage_pct=self._slippage_pct,
+                estimated_charges_fn=lambda px, q, is_buy: self._trade_cost(
+                    px, q, is_buy=is_buy
+                ),
             )
+        except InvalidExecutionPriceError as exc:
+            self._risk.halt(HaltReason.RECONCILIATION_DRIFT)
+            log.error("exit_invalid_execution_price", token=token, reason=reason, error=str(exc))
+            self._emit(
+                "execution_price_validation_failed",
+                {"token": token, "reason": str(exc)},
+            )
+            self._emit("exit_failed", {"token": token, "reason": str(exc)})
+            return None
         except OrderAmbiguousError as exc:
             log.error("exit_order_ambiguous", token=token, reason=reason, error=str(exc))
             self._emit("exit_failed", {"token": token, "reason": str(exc)})
@@ -553,9 +629,18 @@ class LiveTradingEngine:
 
         if managed.filled_quantity > 0:
             sell_qty = min(managed.filled_quantity, position.quantity)
-            fill_price = self._effective_fill_price(
-                managed.average_price, exit_price, OrderSide.SELL
-            )
+            try:
+                fill_price = self._validated_fill_price(managed)
+            except InvalidExecutionPriceError as exc:
+                self._risk.halt(HaltReason.RECONCILIATION_DRIFT)
+                log.error(
+                    "exit_invalid_execution_price", token=token, reason=reason, error=str(exc)
+                )
+                self._emit(
+                    "execution_price_validation_failed", {"token": token, "reason": str(exc)}
+                )
+                self._emit("exit_failed", {"token": token, "reason": str(exc)})
+                return None
             self._apply_sell_fill(
                 token=token,
                 qty=sell_qty,
@@ -563,6 +648,7 @@ class LiveTradingEngine:
                 ref_price=exit_price,
                 reason=reason,
                 now=ts,
+                managed=managed,
             )
         else:
             self._emit(
@@ -596,6 +682,7 @@ class LiveTradingEngine:
         ref_price: float,
         reason: str,
         now: datetime,
+        managed: ManagedOrder | None = None,
     ) -> None:
         position = self._portfolio.positions.get(token)
         if position is None:
@@ -604,6 +691,21 @@ class LiveTradingEngine:
         if sell_qty <= 0:
             return
         exit_cost = self._trade_cost(fill_price, sell_qty, is_buy=False)
+        breakdown = self._charges_breakdown(fill_price, sell_qty, is_buy=False)
+        is_sim = managed.is_simulated_fill if managed is not None else False
+        fill_src = (
+            managed.fill_source.value if managed is not None else FillSource.ACTUAL_BROKER.value
+        )
+        slip_pct = (
+            managed.estimated_slippage_pct
+            if managed is not None and is_sim
+            else self._slippage_pct if is_sim else 0.0
+        )
+        slip_amt = (
+            managed.estimated_slippage_amount
+            if managed is not None
+            else (abs(fill_price - ref_price) * sell_qty if is_sim else 0.0)
+        )
         is_full_close = sell_qty >= position.quantity
 
         if is_full_close:
@@ -620,7 +722,17 @@ class LiveTradingEngine:
                     "quantity": sell_qty,
                     "exit": fill_price,
                     "reference_price": ref_price,
+                    "broker_average_price": (
+                        managed.broker_average_price if managed is not None else fill_price
+                    ),
+                    "fill_source": fill_src,
+                    "is_simulated_fill": is_sim,
+                    "estimated_slippage_pct": slip_pct,
+                    "estimated_slippage_amount": slip_amt,
                     "cost": exit_cost,
+                    "estimated_charges": exit_cost if breakdown is not None else 0.0,
+                    "costs_are_estimated": self._cost_model is not None,
+                    "charges_breakdown": breakdown,
                     "pnl": pnl,
                     "reason": reason,
                     "equity": self._portfolio.equity(self._last_prices),
@@ -645,7 +757,17 @@ class LiveTradingEngine:
                     "quantity": sell_qty,
                     "exit": fill_price,
                     "reference_price": ref_price,
+                    "broker_average_price": (
+                        managed.broker_average_price if managed is not None else fill_price
+                    ),
+                    "fill_source": fill_src,
+                    "is_simulated_fill": is_sim,
+                    "estimated_slippage_pct": slip_pct,
+                    "estimated_slippage_amount": slip_amt,
                     "cost": exit_cost,
+                    "estimated_charges": exit_cost if breakdown is not None else 0.0,
+                    "costs_are_estimated": self._cost_model is not None,
+                    "charges_breakdown": breakdown,
                     "pnl": pnl,
                     "reason": reason,
                     "equity": self._portfolio.equity(self._last_prices),
@@ -655,7 +777,13 @@ class LiveTradingEngine:
     def sync_open_orders(self, *, now: datetime | None = None) -> list[ManagedOrder]:
         """Poll working orders and apply any incremental fill deltas to the portfolio."""
         ts = now or self._wall_clock()
-        updated = self._orders.sync_open_orders()
+        try:
+            updated = self._orders.sync_open_orders()
+        except InvalidExecutionPriceError as exc:
+            self._risk.halt(HaltReason.RECONCILIATION_DRIFT)
+            log.error("sync_invalid_execution_price", error=str(exc))
+            self._emit("execution_price_validation_failed", {"reason": str(exc)})
+            return []
         for cid, track in list(self._pending_fills.items()):
             managed = self._orders.get_managed_order(cid)
             if managed is None:
@@ -663,9 +791,21 @@ class LiveTradingEngine:
                 continue
             delta = managed.filled_quantity - track.booked_filled_qty
             if delta > 0:
-                fill_px = self._effective_fill_price(
-                    managed.average_price, track.reference_price, track.side
-                )
+                try:
+                    fill_px = self._validated_fill_price(managed)
+                except InvalidExecutionPriceError as exc:
+                    self._risk.halt(HaltReason.RECONCILIATION_DRIFT)
+                    log.error(
+                        "sync_invalid_execution_price",
+                        token=track.token,
+                        client_order_id=cid,
+                        error=str(exc),
+                    )
+                    self._emit(
+                        "execution_price_validation_failed",
+                        {"token": track.token, "client_order_id": cid, "reason": str(exc)},
+                    )
+                    continue
                 if track.side is OrderSide.BUY:
                     self._apply_buy_fill(
                         token=track.token,
@@ -676,6 +816,7 @@ class LiveTradingEngine:
                         bar_time=track.bar_time,
                         order_id=managed.broker_order_id or managed.client_order_id,
                         requested_qty=managed.requested_quantity,
+                        managed=managed,
                     )
                 else:
                     self._apply_sell_fill(
@@ -685,6 +826,7 @@ class LiveTradingEngine:
                         ref_price=track.reference_price,
                         reason=track.reason,
                         now=ts,
+                        managed=managed,
                     )
                 track.booked_filled_qty = managed.filled_quantity
 
