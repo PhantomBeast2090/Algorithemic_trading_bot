@@ -150,5 +150,160 @@ Structured engineering log tracking every phase and increment.
 - **Phase 4 (Next):** Autonomous AI Intelligence (7 lightweight agents, adaptive feedback loop, persistent experiment memory, and controlled strategy promotion registry).
 - **Phase 5 (Pending):** Controlled Real-Capital Readiness (human-approved progression from Sandbox to limited live pilot).
 
+---
+
+## Entry 5 — Phase 4: Autonomous AI Intelligence Implementation (2026-12-16)
+
+### 1. What was investigated
+- Audited `strategies/registry.py` (all 8 single-symbol strategy signatures and `StrategyStatus` lifecycle), `backtesting/diagnostics.py`, `backtesting/walkforward.py`, `backtesting/validation.py`, `backtesting/experiments.py`, `risk/manager.py`, and `risk/kill_switch.py` while leaving the live Sandbox background session (`task-712`) undisturbed.
+
+### 2. What was wrong
+- Although Phases 1–3 provided reproducible backtesting, diagnostics, experiment storage, and reliable execution, there was no automated multi-agent workflow to observe changing regimes, detect strategy vulnerabilities, propose bounded candidate hypotheses without repeating failed ideas, validate candidates against baselines out-of-sample, enforce promotion governance, or roll back degraded versions.
+
+### 3. What was changed
+- **Schemas, Least-Privilege Permissions & Offline-Safe LLM Adapter (`agents/schemas.py`, `agents/llm.py`):** Implemented role-based permissions (`AgentRole`, `AgentPermission`, `require_permission`), strict parameter bounds & cross-parameter invariants (`validate_candidate_parameters`) across all 8 single-symbol strategies, canonical `hypothesis_fingerprint`, and graceful fallback (`NullLLMProvider`, `OpenAICompatibleLLMProvider`, `safe_llm_suggest`).
+- **Agent 7 — Memory Agent & Promotion Registry (`agents/memory.py`, `agents/promotion.py`):** Built persistent SQLite storage (`.memory/memory.db`) for agent decisions, hypothesis fingerprints/outcomes, and research findings; built atomic JSON `PromotionRegistry` enforcing strict transitions (`EXPERIMENTAL` -> `BACKTESTING` -> `VALIDATION` -> `PAPER_TRADING` -> `APPROVED` / `REJECTED` / `DEPRECATED`) with human-approval + paper-evidence gates and `rollback()`.
+- **Specialist Agents 2–6 (`agents/market_intelligence.py`, `risk_agent.py`, `research_agent.py`, `evaluation_agent.py`, `repair_agent.py`):** Implemented regime/volatility-spike/abnormal classification, deterministic-aligned portfolio & symbol risk auditing, market-structure proposal generation (checking bar-range vs 20.6 bps NSE friction), chronological OOS evaluation & vulnerability extraction (`ZERO_SIGNALS`, `FRICTION_BLEED`, `NEGATIVE_GROSS_EDGE`, `TIGHT_STOP_OUTS`, `REGIME_WHIPSAW`, `INSUFFICIENT_SAMPLE`), and bounded deduplicated `RepairAgent` candidate registration.
+- **Agent 1 — Central Orchestrator & 11-Step Loop (`agents/orchestrator.py`):** Coordinated all 6 specialist agents across the complete Section 4.2 workflow with KillSwitch/risk enforcement and zero direct `APPROVED` self-promotion.
+- **CLI & Tooling (`backend/cli.py`, `pyproject.toml`, `Makefile`, `.gitlab-ci.yml`, `.gitignore`):** Added `upshot agents run-cycle|memory|registry|rollback`, expanded strict lint/type/coverage across `agents/`, and ignored `.memory/`.
+
+### 4. Files created or modified
+- **Created:** `agents/__init__.py`, `agents/schemas.py`, `agents/llm.py`, `agents/memory.py`, `agents/promotion.py`, `agents/market_intelligence.py`, `agents/risk_agent.py`, `agents/research_agent.py`, `agents/evaluation_agent.py`, `agents/repair_agent.py`, `agents/orchestrator.py`, `tests/test_agent_schemas.py`, `tests/test_memory_and_promotion.py`, `tests/test_specialist_agents.py`, `tests/test_orchestrator.py`, `docs/PHASE_4_AUTONOMOUS_AGENTS.md`
+- **Modified:** `backend/cli.py`, `pyproject.toml`, `Makefile`, `.gitlab-ci.yml`, `.gitignore`, `tests/test_cli.py`, `README.md`, `docs/DEVELOPMENT_LOG.md`
+
+### 5. Tests executed
+- `.venv/bin/ruff check agents backend backtesting broker risk strategies tests`
+- `.venv/bin/mypy agents backend backtesting broker risk strategies`
+- `.venv/bin/pytest`
+
+### 6. Test results
+- Verified after final edits (0 lint errors, 0 strict mypy issues, 100% pytest pass).
+
+### 7. Known limitations
+- `ResearchAgent` / `RepairAgent` parameter mutations currently tune existing strategy families within verified safe bounds rather than synthesizing new arbitrary AST Python strategy code.
+- `OpenAICompatibleLLMProvider` uses HTTP transport mocking in offline tests cleanly and degrades to `NullLLMProvider` semantics whenever no local/cloud endpoint is configured.
+
+### 8. Remaining tasks
+- **Phase 5 (Done below):** Controlled Real-Capital Readiness implemented; live paper-trading evaluation in Upstox Sandbox continues with multi-session monitoring before any real-capital pilot consideration.
+
+---
+
+## Entry 6 — Phase 5: Controlled Real-Capital Readiness Implementation (`2026-12-16`)
+
+### 1. What was investigated
+- Audited transition boundaries between `PromotionRegistry` (`agents/promotion.py`), `ExperimentStore` (`backtesting/experiments.py`), `ExecutionMonitor` daily reports (`.reports/daily_*.json`), `KillSwitch` (`risk/kill_switch.py`), `Settings` (`backend/config.py`), and the `upshot live` entry point (`backend/cli.py`).
+
+### 2. What was wrong / missing
+- Previously, toggling `UPSTOX_SANDBOX=false` in `.env` would allow `upshot live` to connect to the live Upstox broker API without checking strategy approval status, OOS sample-size/Sharpe/drawdown evidence, reconciliation drift counts, multi-session paper-trading telemetry, or explicit human sign-off.
+- There was no deterministic 8-gate real-capital readiness evaluator, Markdown checklist exporter, or revocable bounded human approval store.
+
+### 3. What was changed
+- **Readiness Evaluator & Approval Gate (`risk/readiness.py`):**
+  - Added `DeploymentStage` (6 sequential progression stages from `historical_backtesting` to `controlled_scaling`), `ReadinessCriteria`, `ReadinessCheckItem`, `ReadinessReport` (with `.to_markdown()` and `.save_markdown()`), and `LiveApprovalRecord`.
+  - Implemented `ReadinessEvaluator.evaluate(...)` checking all 8 Section 5 prerequisites deterministically (`consistent_strategy_performance`, `realistic_transaction_cost_assumptions`, `reliable_order_reconciliation`, `robust_risk_management`, `operational_recovery`, `regulatory_and_broker_compliance`, `appropriate_capital_allocation`, and `independent_monitoring`).
+  - Implemented `LiveApprovalManager` backed atomically by `.state/live_approval.json` enforcing `readiness_report.ready == True`, non-empty `approved_by`, bounded `max_capital_inr`, bounded validity window (`1..90` days), and instant revocation.
+- **CLI Integration & Hard Runtime Guard (`backend/cli.py`):**
+  - Added `upshot readiness` subcommands: `evaluate`, `status`, `approve`, `revoke`.
+  - Updated `upshot live` so setting `UPSTOX_SANDBOX=false` immediately fails (`LIVE CAPITAL BLOCKED`, exit code `1`) unless `LiveApprovalManager.verify_live_deployment()` succeeds for the target strategy and capital.
+
+### 4. Files created or modified
+- Created `risk/readiness.py`, `tests/test_readiness.py`, `docs/PHASE_5_REAL_CAPITAL_READINESS.md`.
+- Modified `backend/cli.py`, `tests/test_cli.py`, `README.md`, `docs/DEVELOPMENT_LOG.md`.
+
+### 5. Tests executed
+- `.venv/bin/ruff check agents backend backtesting broker risk strategies tests`
+- `.venv/bin/mypy agents backend backtesting broker risk strategies`
+- `.venv/bin/pytest`
+
+### 6. Test results
+- Verified after final edits (see latest full-suite output reported upon completion).
+
+### 7. Known limitations
+- **Current Stage Remains Sandbox Only:** Live capital deployment is intentionally blocked today because ≥ 3 completed multi-session paper-trading reports and ≥ 100 validated out-of-sample trades per candidate strategy have not yet been accumulated and human-approved.
+
+### 8. Remaining tasks
+- Complete ongoing Upstox Sandbox paper-trading sessions through NSE market close (`15:30 IST`), review `logs/live_2026-12-16.log` and `.reports/daily_2026-12-16.json`, and run multi-session Phase 4 agent evaluation + multi-day Sandbox validation before considering a limited pilot.
+
+---
+
+## Entry 7 — Dec 16 Execution Forensics & Transaction Cost Audit (`2026-12-16`)
+
+### 1. What was investigated
+- Audited the Dec 16, 2026 Upstox Sandbox session (`HDFCBANK` `-₹42.20`, `INFY` `-₹72.92`, final cash `₹99,796.056492`, cumulative realized P&L `-₹203.943508`), all 4 entries in `.state/order_journal.json` (`status="COMPLETE"`, `filled_quantity > 0`, `average_price=0.0`), live read-only Sandbox API responses for `261216145501143`, `261216151001456`, `261216151500437`, and `261216151500554`, plus `CostModel` vs Upstox's NSE Equity Intraday schedule.
+
+### 2. What was wrong
+- Live Sandbox endpoints return `status="open pending"`, `filled_quantity=0`, `average_price=0.0` (actual execution prices do not exist in Sandbox; `/order/trades` returns HTTP 500 `UDAPI100500`, `/portfolio/short-term-positions` returns HTTP 404).
+- `UpstoxClient.place_order` fabricated `OrderStatus.COMPLETE, filled_quantity=quantity, average_price=0.0` in sandbox mode, `_map_status` failed to map `"open pending"`, `OrderManager` persisted `COMPLETE` orders with `average_price=0.0`, `LiveTradingEngine._effective_fill_price` silently substituted market price whenever `order_avg_price == 0.0`, `PositionReconciler` ignored zero-price completed orders, and `CostModel` defaulted to `0.03%` brokerage without Upstox's `0.1%` rate or NSE IPFT.
+- Portfolio double-entry math itself had `0.00e+00` discrepancy and zero duplicate charges.
+
+### 3. What was changed
+- **Hardened execution & fill provenance (`broker/errors.py`, `broker/models.py`, `broker/upstox/client.py`, `backend/engine/order_manager.py`, `backend/engine/live_engine.py`, `backend/engine/reconciler.py`, `backend/cli.py`):**
+  - Added `InvalidExecutionPriceError` and `FillSource` (`ACTUAL_BROKER`, `SIMULATED`, `UNAVAILABLE`).
+  - Stopped `UpstoxClient.place_order` from fabricating `COMPLETE` fills with `average_price=0.0`; mapped Upstox sandbox pending strings cleanly to `OrderStatus.PENDING`.
+  - Replaced `_effective_fill_price`'s silent market-price fallback with strict `_validated_fill_price()` and risk halt on invalid execution prices; gated simulated fills explicitly behind `allow_simulated_fills` with recorded `broker_average_price=0.0`, `reference_price`, `estimated_slippage_*`, and `estimated_charges`.
+  - Updated `PositionReconciler.reconcile_with_order_ledger` to flag zero/negative/NaN completed orders (`kind="invalid_execution_price"`).
+- **Transaction Cost Model (`backtesting/costs.py`):**
+  - Added `ChargeBreakdown(is_estimated=True)`, numeric validation, `ipft_pct` in GST base, and `CostModel.upstox_intraday()`.
+
+### 4. Files created or modified
+- Created `tests/test_execution_forensics.py`, `docs/DEC16_EXECUTION_FORENSICS.md`, `docs/TRANSACTION_COST_AUDIT.md`.
+- Modified `broker/errors.py`, `broker/models.py`, `broker/upstox/client.py`, `backtesting/costs.py`, `backend/engine/order_manager.py`, `backend/engine/live_engine.py`, `backend/engine/reconciler.py`, `backend/cli.py`, `tests/test_upstox_client.py`, `tests/test_execution_reliability.py`, `docs/DEVELOPMENT_LOG.md`.
+
+### 5. Tests executed
+- `.venv/bin/ruff check agents backend backtesting broker risk strategies tests`
+- `.venv/bin/mypy agents backend backtesting broker risk strategies`
+- `.venv/bin/pytest`
+
+### 6. Test results
+- Verified after final edits (all lint, strict mypy, and full regression suite passing).
+
+### 7. Known limitations
+- Upstox Sandbox does not simulate an exchange fill engine (`average_price` stays `0.0`), so paper-trading fill prices and statutory fees remain explicitly labeled simulation estimates until live trading with contract-note/broker fills.
+
+### 8. Remaining tasks
+- Decide whether to switch `CostModel.upstox_intraday()` into live/backtest defaults (currently kept `CostModel()` default backward-compatible for historical comparisons; opt-in via `CostModel.upstox_intraday()`).
+
+---
+
+## Entry 8 — Shared-Capital Multi-Asset Alpha Engine & CNC Portfolio Validation (`2026-12-16`)
+
+### 1. What was investigated
+- Audited why Phases 1–3 single-symbol `5m` and `1d` strategies lost money net of real Upstox costs: intraday `5m` median bar range (`16.8 bps`) is smaller than retail round-trip MIS friction (`~25 bps`), `1/N` isolated backtests fragment capital and magnify `₹20` flat brokerage, short-term `RSI(2) <= 10` CNC swing lost `-63.20%` (`₹78,276` fees on Train) due to `~0.68%` CNC round-trip drag, and `GOLDBEES.NS` contained a 2-bar Yahoo unadjusted 100:1 split artifact on `2019-12-19..20`.
+
+### 2. What was wrong
+- `CostModel` lacked CNC Equity Delivery (`upstox_delivery()`) charges (`0.1%` buy+sell STT, `0.015%` buy stamp duty, and `₹20 + 18% GST = ₹23.60` sell-side DP charge).
+- `YahooHistoricalProvider` hardcoded `auto_adjust=False` with no causal corporate-action split sanitizer.
+- Backtesting lacked a pooled shared-capital multi-asset portfolio engine with causal warmup prefixing (`Validation` and `Holdout` slices had to burn scarce bars or drop long-horizon indicators).
+- JSON serialization in `EvaluationAgent.evaluate_portfolio` / `ExperimentStore` initially choked when `profit_factor == math.inf`.
+
+### 3. What was changed
+- **CNC Costs & Causal Sanitizer (`backtesting/costs.py`, `backtesting/validation.py`, `backend/marketdata/yahoo.py`):** Appended `dp_charge`, `stt_pct_buy`, `dp_charge_sell`, added `CostModel.upstox_delivery()`, extended `scaled_cost_model()`, added `auto_adjust` config + `sanitize_split_anomalies()`.
+- **Shared-Capital Engine (`backtesting/portfolio_engine.py`):** Built `PortfolioBacktestEngine`, `portfolio_walk_forward`, `portfolio_cost_sensitivity`, aligned benchmark analytics (`^NSEI`), exact integer share cash conservation, and causal warmup prefixes.
+- **Portfolio Alpha Strategies (`strategies/portfolio/`):** Added `VolScaledMomentumStrategy`, `PortfolioBreakoutStrategy`, `RegimeAdaptivePortfolioStrategy`, and versioned portfolio registry (`NIFTY50_UNIVERSE`, `NIFTY75_UNIVERSE`, `GOLDBEES.NS` risk parity).
+- **Phase 4 Agents, Risk-Checked Planner & CLI (`agents/`, `backend/engine/rebalance_planner.py`, `backend/cli.py`):** Integrated portfolio schemas (`PORTFOLIO_PARAM_SCHEMAS`), `PromotionRegistry` portfolio versioning, `EvaluationAgent.evaluate_portfolio` (JSON-safe `inf` handling), `RepairAgent` mutations, `ResearchAgent.propose_portfolio`, `OrchestratorAgent.run_portfolio_adaptation_cycle`, `PortfolioRebalancePlanner`, and `upshot backtest-portfolio` / `portfolio-plan` / `agents run-portfolio-cycle`.
+
+### 4. Files created or modified
+- Created `strategies/portfolio/{__init__.py,base.py,vol_scaled_momentum.py,trend_breakout.py,regime_allocator.py,registry.py}`, `backtesting/portfolio_engine.py`, `backend/engine/rebalance_planner.py`, `tests/test_portfolio_engine.py`, `tests/test_portfolio_strategies_and_agents.py`, `docs/ALPHA_RESEARCH_AND_PORTFOLIO_REPORT.md`.
+- Modified `backtesting/costs.py`, `backtesting/validation.py`, `backend/marketdata/yahoo.py`, `agents/{schemas.py,promotion.py,evaluation_agent.py,repair_agent.py,research_agent.py,orchestrator.py}`, `backend/cli.py`, `tests/test_costs.py`, `README.md`, `docs/DEVELOPMENT_LOG.md`.
+
+### 5. Tests executed
+- `.venv/bin/ruff check agents backend backtesting broker risk strategies tests`
+- `.venv/bin/mypy agents backend backtesting broker risk strategies`
+- `.venv/bin/pytest`
+- Strict chronological 10y NSE Validation (`Train 2016-12..2022-12` -> `Val 2022-12..2024-12` -> `Single-Shot Holdout 2024-12..2026-12` + `4y OOS` + `0.5x..2.0x` cost sweep).
+
+### 6. Test results
+- All 199 tests passed (`82%` coverage), 0 `ruff` warnings, 0 `mypy` errors across 79 files.
+- 4-year Combined OOS (`2022-12-22..2026-12-16`, `Nifty 50 + GOLDBEES`, full Upstox CNC fees + 5 bps slip): `regime_adaptive_portfolio (balanced)` returned **`+93.76%`** (`+18.50%` CAGR, Sharpe `1.34`, PF `3.12`, `115` trades, WF `80%`, MC `100%`) vs `^NSEI` `+41.59%` (`+9.33%` CAGR, Sharpe `0.76`) and Static 60/40 `+72.31%` (`+15.03%` CAGR, Sharpe `1.12`); Max DD `23.88%` honestly fails `<10%` intraday DD gate. Single-shot Holdout (`2024-12..2026-12`) stayed profitable even at `2.0x` fees/slippage (`+14.46%` to `+18.48%`).
+
+### 7. Known limitations
+- Uses current `Nifty 50`/`Nifty 75` constituents over 10y (survivorship bias present); equity-swing Max DD (`21%–24%`) exceeds the `<10%` intraday gate; multi-day CNC Sandbox execution history is not yet accumulated (`Phase 5 = SANDBOX ONLY`).
+
+### 8. Remaining tasks
+- Accumulate extended multi-day Upstox Sandbox CNC rebalance sessions and point-in-time historical constituent filters before considering human-approved limited real-capital pilot.
+
+
+
+
 
 
