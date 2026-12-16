@@ -1,0 +1,22 @@
+upshot live -w all --strategy momentum_scalper --profile aggressive
+
+
+smallcap-volatile (12)
+PTC India, MSTC, Jagran Prakashan, Balmer Lawrie Investments, Balmer Lawrie & Co, Suzlon Energy, RVNL, HUDCO, NBCC, Indian Energy Exchange, Trident, SJVN
+
+largecap (5)
+Reliance, Tata Motors CV, Tata Motors PV, Tata Steel, Tata Power
+
+psu-energy (12)
+NTPC, Power Grid, ONGC, Coal India, Indian Oil, GAIL, Bharat Electronics, BHEL, SAIL, NHPC, IRFC, IREDA
+
+banks (11)
+SBI, HDFC Bank, ICICI Bank, Axis Bank, Kotak Mahindra, PNB, Bank of Baroda, Canara Bank, IDFC First, Federal Bank, Yes Bank
+
+it (5)
+Infosys, TCS, Wipro, HCL Tech, Tech Mahindra
+
+highbeta (10)
+Eternal (Zomato), Paytm, Vodafone Idea, Jio Financial, ITC, Hindalco, Vedanta, DLF, Adani Enterprises, Adani Ports
+
+You can also see this anytime with upshot watchlists, and run any subset, e.g. -w banks -w highbeta (21 stocks) instead of -w all.

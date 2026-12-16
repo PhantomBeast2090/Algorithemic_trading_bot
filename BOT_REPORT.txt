@@ -1,0 +1,156 @@
+================================================================================
+UPSHOT TRADE BOT — PERFORMANCE & BEHAVIOUR REPORT
+Generated: 2026-07-15
+================================================================================
+
+--------------------------------------------------------------------------------
+1. WHAT THE BOT IS
+--------------------------------------------------------------------------------
+An intraday paper-trading bot for NSE equities, running against the Upstox
+sandbox. It polls live quotes, builds 1-minute candles, runs a technical
+strategy per stock, sizes positions by volatility-adjusted risk, and executes
+simulated market orders. Long-only: it buys expecting price to rise, sells to
+exit. It never shorts.
+
+Current configuration in use:
+  Strategy .............. momentum_scalper (aggressive profile)
+  Watchlist ............. "all" = 17 NSE stocks (12 volatile small/mid caps
+                          + Reliance/Tata large caps)
+  Candle interval ....... 1 minute
+  Quote polling ......... every 3 seconds, one batched API call for all symbols
+  Paper capital ......... Rs 100,000
+  Risk per trade ........ 2% of equity
+  Stop loss ............. entry - 1.25 x ATR(3)
+  Max open positions .... 5 (different stocks; never adds to an existing one)
+  Circuit breakers ...... halt entries after 5% daily loss, 10% drawdown from
+                          peak, or 5 consecutive losing trades
+
+--------------------------------------------------------------------------------
+2. HOW IT THINKS (the decision pipeline)
+--------------------------------------------------------------------------------
+Every 3 seconds, for all 17 stocks at once:
+
+  QUOTE -> TICK -> STOP CHECK -> CANDLE -> SIGNAL -> RISK GATE -> SIZE -> ORDER
+
+Step by step:
+
+  a) POLL: fetches last-traded prices for all symbols in a single API request.
+
+  b) STOP CHECK (every tick): before anything else, if any open position's
+     price has touched its stop level, it exits IMMEDIATELY — it does not wait
+     for the candle to close. Protection runs at tick speed; decisions run at
+     candle speed.
+
+  c) CANDLE BUILD: ticks aggregate into 1-minute OHLC candles. Strategy logic
+     only fires when a candle completes.
+
+  d) SIGNAL (per stock, independent brains): the momentum scalper computes a
+     2-period and a 6-period exponential moving average of closes.
+       - fast EMA crosses ABOVE slow EMA  -> ENTER_LONG (momentum turning up)
+       - fast EMA crosses BELOW slow EMA  -> EXIT_LONG  (momentum gone)
+       - otherwise                        -> HOLD
+     Each stock has its own strategy instance and its own ATR; SUZLON's state
+     never contaminates RELIANCE's.
+
+  e) RISK GATE: an entry signal is only acted on if:
+       - ATR is available (needs 3 completed candles; warm-started at launch
+         from today's historical candles so it's ready immediately)
+       - fewer than 5 positions are open
+       - no circuit breaker is tripped (daily loss / drawdown / loss streak)
+
+  f) SIZING (how much to buy): risk-based, volatility-aware.
+       stop distance = 1.25 x ATR
+       quantity     = (2% of equity) / stop distance
+     Meaning: it risks the same rupee amount (~Rs 2,000) on every trade. Calm
+     stock -> tight stop -> bigger position. Wild stock -> wide stop -> smaller
+     position. A cash cap then splits available cash across remaining open
+     slots so one stock can never hog the whole account.
+
+  g) EXECUTE: simulated market order via the Upstox sandbox; portfolio state
+     is saved to disk after every fill, so a crash or restart resumes exactly
+     where it left off.
+
+--------------------------------------------------------------------------------
+3. HOW IT ACTS (observable behaviour)
+--------------------------------------------------------------------------------
+  - Scans all 17 stocks in parallel, every 3 seconds, all session.
+  - Trades FREQUENTLY by design: a 2/6 EMA cross on 1-minute candles fires
+    many times per day per stock. The aggressive profile re-arms after every
+    exit, so it can trade the same stock repeatedly in one session.
+  - Holds positions for minutes, not hours. This is scalping.
+  - Exits happen two ways:
+      1) signal exit  — momentum crossover reverses (candle close)
+      2) stop loss    — price touches entry - 1.25xATR (any tick, instant)
+  - Refuses to trade when blind: no ATR -> no entry, ever. Position sizing
+    without a volatility estimate would be gambling.
+  - Self-halts when losing: 5% daily loss, 10% drawdown, or 5 straight losses
+    freezes all NEW entries (existing positions still manage their stops).
+  - Remembers everything: portfolio survives restarts via .state file.
+
+--------------------------------------------------------------------------------
+4. PERFORMANCE TO DATE
+--------------------------------------------------------------------------------
+Current portfolio state (paper money):
+
+  Starting capital ........ Rs 100,000.00
+  Cash .................... Rs  99,803.89
+  Realized PnL ............ Rs    -196.11   (-0.20%)
+  Open positions .......... 0
+
+Context and honest read:
+
+  - The bot has only had a fraction of one trading day of genuine live
+    operation. Earlier sessions were crippled by two bugs (now fixed):
+      1) API rate-limit exhaustion ~25 min in (one request per stock per poll
+         burned the 2,000-requests/30-min quota; now batched to 1 request).
+      2) A 14-minute blind window every start while ATR warmed up, during
+         which every entry signal was discarded (now warm-started from
+         historical candles, ready from the first live candle).
+  - A -0.2% day is well within normal noise for a 1-minute scalper. No
+    circuit breaker was hit. Sample size (a handful of trades) is far too
+    small to judge whether the strategy has an edge.
+  - Historical PnL figures from before the sizing fix (e.g. a +Rs 9,000
+    session) were unreliable: sizing could buy more stock than cash on hand
+    (hidden leverage). That is fixed; results from here on are honest.
+
+--------------------------------------------------------------------------------
+5. CHARACTER PROFILE (if the bot were a trader)
+--------------------------------------------------------------------------------
+  Personality ........ hyperactive but disciplined
+  Style .............. trend-follower at 1-minute scale; buys strength,
+                       never catches falling knives, never averages down
+  Patience ........... none — reacts within one candle
+  Conviction ......... none — reverses opinion the moment momentum flips;
+                       holds no grudges and no favourites
+  Fear ............... encoded, not felt: every trade has a pre-computed
+                       stop before entry; risk per trade is capped at 2%
+  Discipline ......... absolute — cannot skip its own rules, cannot revenge-
+                       trade, stops itself after a bad streak
+  Memory ............. perfect (state persisted to disk)
+  Weakness ........... whipsaw: in sideways, choppy markets the 2/6 EMA cross
+                       generates many false signals and bleeds small losses.
+                       It thrives on clean trends, suffers in chop. It also
+                       has no notion of news, earnings, or market regime —
+                       it sees only price.
+
+--------------------------------------------------------------------------------
+6. WHAT TO WATCH NEXT SESSION
+--------------------------------------------------------------------------------
+  - WARMUP lines at start: ATR should be non-null for all 17 symbols.
+  - SIGNAL BUY / PLAN / POSITION OPENED lines: entries actually executing.
+  - Multiple simultaneous open positions (up to 5).
+  - No 429 rate-limit warnings at any point in the session.
+  - End-of-day realized PnL and trade count — with the fixes in place, a full
+    market session (09:15-15:30 IST) is the first real performance sample.
+
+Suggested next steps to judge the strategy properly:
+  - Run `upshot backtest-multi` with the same strategy/profile over past days
+    for a larger sample without waiting for live sessions.
+  - Compare momentum_scalper against opening_range_breakout and
+    vwap_mean_reversion on the same watchlist.
+  - Log win rate, average win/loss, and trades/day once a few full sessions
+    of data exist.
+
+================================================================================
+END OF REPORT
+================================================================================

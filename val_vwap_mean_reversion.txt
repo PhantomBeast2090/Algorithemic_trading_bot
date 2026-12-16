@@ -1,0 +1,45 @@
+======================================================================
+VALIDATION REPORT (Phase 0)
+======================================================================
+Strategy   : vwap_mean_reversion (balanced), risk-sized (ATR stop + risk%)
+Interval   : 5m   Lookback: 30d   Symbols: 8
+
+== COMBINED PERFORMANCE (out-of-sample, net of costs+slippage) ==
+Initial capital : 100,000.00
+Final equity    : 100,341.69
+Total return    : 0.34%
+CAGR            : 4.18%
+Trades          : 31
+Win rate        : 54.84%
+Profit factor   : 1.03
+Avg win / loss  : 353.16 / -415.24
+Expectancy      : 6.14
+Max drawdown    : 5.30%
+Max DD duration : 603 bars
+Avg holding     : 1250.6 bars
+Sharpe          : 0.29
+Sortino         : 0.32
+Calmar          : 0.79
+Recovery factor : 0.06
+
+== WALK-FORWARD STABILITY (avg across symbols) ==
+Profitable windows : 52.5%
+Consistency        : 0.18  (mean/std of window returns)
+
+== MONTE CARLO ROBUSTNESS (trade bootstrap) ==
+Simulations          : 2000
+Return  p5/p50/p95   : -5.22% / 0.27% / 5.39%
+Max DD  p50/p95      : 2.84% / 6.75%
+P(profitable)        : 53.6%
+P(max DD > 20%)      : 0.0%
+
+== PER-SYMBOL ==
+  HDFCBANK.NS    ret   17.76%  trades    3  PF  0.00  Sharpe   3.64  maxDD 12.73%
+  INFY.NS        ret    1.27%  trades    7  PF  1.28  Sharpe   0.55  maxDD 15.39%
+  ITC.NS         ret  -15.70%  trades    1  PF  0.00  Sharpe  -3.32  maxDD 24.48%
+  RELIANCE.NS    ret    5.40%  trades    3  PF  3.80  Sharpe   2.53  maxDD  5.75%
+  SBIN.NS        ret    1.78%  trades    3  PF  1.61  Sharpe   0.67  maxDD 10.25%
+  SUZLON.NS      ret  -10.52%  trades    5  PF  0.06  Sharpe  -2.77  maxDD 21.72%
+  TATASTEEL.NS   ret   -7.69%  trades    1  PF  0.00  Sharpe  -4.78  maxDD  9.07%
+  TCS.NS         ret    9.23%  trades    8  PF  4.76  Sharpe   1.83  maxDD 16.57%
+======================================================================

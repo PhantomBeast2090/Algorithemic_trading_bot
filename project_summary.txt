@@ -1,0 +1,124 @@
+Project Summary: Upshot Trade
+
+Purpose
+-------
+Upshot Trade is an AI-assisted intraday paper-trading platform built around the Upstox Sandbox API. It is designed for disciplined rule-based trading and includes the foundations for later ML research and a premium dashboard.
+
+Current scope: Phase 1 is the rule-based bot and market/backtesting foundation. Phase 2 targets ML, and Phase 3 targets a dashboard.
+
+High-Level Architecture
+-----------------------
+Core layers
+- backend/
+  - cli.py — command line interface exposing version, check, auth-url, auth-token, auth-status, strategies, backtest, and backtest-multi.
+  - config.py — typed configuration using pydantic-settings that loads from .env and environment variables.
+  - logging_config.py — structured JSON logging with structlog.
+  - engine/
+    - live_engine.py — live trading engine that turns ticks into candles, evaluates strategy signals, sizes positions, and submits broker orders.
+    - order_manager.py — broker-agnostic order submission with duplicate suppression and logging.
+    - portfolio.py — cash, positions, realized PnL, and serialization.
+    - state_store.py — JSON persistence for crash recovery.
+  - marketdata/
+    - aggregator.py — converts ticks into fixed-interval candles.
+    - models.py — domain models for Tick, Candle, and Interval.
+    - yahoo.py — Yahoo Finance historical data provider using yfinance.
+
+Broker integration
+- broker/
+  - base.py — Broker Protocol interface for dependency inversion.
+  - models.py — typed order, position, quote, and fund models.
+  - upstox/
+    - auth.py — Upstox OAuth2 authorization flow and token storage.
+    - client.py — Upstox sandbox/live REST client implementing the Broker protocol with retries and error handling.
+  - token_store.py — token persistence.
+  - errors.py — broker-specific error classes.
+
+Strategies
+- strategies/
+  - base.py — Strategy abstraction and Signal model.
+  - registry.py — strategy registry mapping names to factories.
+  - indicators.py — streaming indicators: EMA, RSI, ATR, SessionVWAP.
+  - opening_range_breakout.py — opening range breakout strategy.
+  - vwap_mean_reversion.py — VWAP mean-reversion strategy with RSI filter.
+  - sma_crossover.py — simple SMA crossover baseline.
+
+Risk & sizing
+- risk/
+  - manager.py — RiskManager approves entries, sizes positions, and tracks trade outcomes.
+  - limits.py — circuit breaker limits for daily loss, drawdown, consecutive losses, and open positions.
+  - sizing.py — fixed fractional sizing, ATR stop calculation, and a Kelly helper.
+
+Backtesting
+- backtesting/
+  - engine.py — event-driven backtester that replays candles, applies signals, handles slippage/costs, closes positions at the end, and optionally sizes via RiskManager.
+  - costs.py — Indian intraday transaction cost model for brokerage, STT, exchange fees, GST, and stamp duty.
+  - metrics.py — performance report builder with return, win rate, profit factor, expectancy, drawdown, Sharpe, and Sortino.
+  - multi_symbol.py — multi-symbol backtest aggregation.
+
+Workflow
+--------
+CLI usage
+- upshot check — load config and validate the environment.
+- upshot auth-url / upshot auth-token <code> — Upstox sandbox authentication.
+- upshot auth-status — verify stored token validity.
+- upshot strategies — list available strategies.
+- upshot backtest — run a single-symbol historical backtest using Yahoo data.
+- upshot backtest-multi — run a multi-symbol backtest.
+
+Live trading
+LiveTradingEngine uses:
+- CandleAggregator for tick-to-candle conversion.
+- Strategy for signal generation.
+- RiskManager for sizing and entry approval.
+- OrderManager for broker order submission.
+- Portfolio + StateStore for state persistence and restart recovery.
+
+The live engine persists state in JSON at .state/engine_state.json and restores on startup.
+
+Backtesting
+The backtest engine supports fixed quantities or risk-based sizing, realistic cost modeling, equity curve generation, and final-day forced close of open positions.
+
+Strengths and design quality
+---------------------------
+- Strong separation of concerns: strategies are pure, broker interface is abstracted, and risk sizing is separate from strategy logic.
+- Live/backtest parity: same indicators and strategy code are reused in both modes.
+- Testable architecture: fake broker support and dependency injection for live engine tests.
+- Indian intraday focus: Upstox sandbox integration, NSE-specific cost model, and intraday patterns like ORB and VWAP.
+
+Tests & validation
+------------------
+Key test coverage includes:
+- tests/test_backtest_engine.py — backtest execution and no-trade behavior.
+- tests/test_live_engine.py — live engine order entry/exit and state restoration.
+- tests/test_engine_risk_sizing.py — risk sizing in backtests.
+- tests/test_risk_manager.py / tests/test_limits.py — risk limit and circuit breaker behavior.
+- tests/test_sizing.py — sizing edge cases.
+- tests/test_orb_strategy.py / tests/test_vwap_strategy.py — strategy behavior.
+- tests/test_upstox_client.py — Upstox client tests with mocked HTTP.
+
+Project status
+--------------
+- Phase 1 is active development and contains the core live trading, broker auth/client, risk engine, backtesting, and strategy scaffolding.
+- Phase 2 and Phase 3 are planned future work for ML and dashboard capabilities.
+- The current implementation uses file-based state persistence and does not appear to yet use PostgreSQL/Redis for core runtime state.
+
+Notable implementation details
+-----------------------------
+- UpstoxAuth handles OAuth token exchange and stores a conservative expiry.
+- UpstoxClient retries on rate limiting and maps API payloads to typed domain models.
+- OrderManager prevents duplicate in-flight orders for the same instrument and side.
+- RiskLimitChecker halts entries on daily loss ≥ 3%, drawdown ≥ 10%, 4 consecutive losses, or too many open positions.
+- BacktestEngine applies slippage and costs, and closes open positions at the last candle.
+- SessionVWAP resets daily and is used by the VWAP mean reversion strategy.
+
+Summary
+-------
+Upshot Trade is a well-structured early-stage trading platform in Python 3.11+ with:
+- rule-based intraday strategy support,
+- Upstox sandbox brokerage integration,
+- risk and position sizing,
+- historical backtesting,
+- a clean CLI,
+- good unit test coverage.
+
+It is focused on safe, disciplined paper trading with an architecture designed for later expansion into ML research and dashboard monitoring.
