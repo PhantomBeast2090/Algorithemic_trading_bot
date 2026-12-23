@@ -275,6 +275,12 @@ class PromotionRegistry:
                 status=rec.status,
                 profiles=base_spec.profiles,
                 parameters_by_profile=base_spec.parameters_by_profile,
+                requires_volume=base_spec.requires_volume,
+                supports_short=base_spec.supports_short,
+                quarantined=base_spec.quarantined,
+                quarantine_reason=base_spec.quarantine_reason,
+                min_liquidity_turnover_inr=base_spec.min_liquidity_turnover_inr,
+                expected_holding_minutes=base_spec.expected_holding_minutes,
             )
             register_strategy_version(updated, set_default=set_default)
             return
@@ -303,6 +309,12 @@ class PromotionRegistry:
                 "balanced": params_copy,
                 "aggressive": params_copy,
             },
+            requires_volume=base_spec.requires_volume,
+            supports_short=base_spec.supports_short,
+            quarantined=base_spec.quarantined,
+            quarantine_reason=base_spec.quarantine_reason,
+            min_liquidity_turnover_inr=base_spec.min_liquidity_turnover_inr,
+            expected_holding_minutes=base_spec.expected_holding_minutes,
         )
         register_strategy_version(new_spec, set_default=set_default)
 
