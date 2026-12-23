@@ -7,9 +7,10 @@ does not accept the live OAuth token for sandbox order execution.
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -22,7 +23,9 @@ from tenacity import (
 )
 
 from backend.config import UpstoxSettings
+from backend.logging_config import get_logger
 from backend.marketdata.models import Candle, Interval
+from backtesting.session import session_date
 from broker.errors import (
     BrokerError,
     BrokerNetworkError,
@@ -58,6 +61,16 @@ _INTRADAY_UNIT_INTERVAL: dict[Interval, tuple[str, str]] = {
     Interval.FIVE_MINUTE: ("minutes", "5"),
     Interval.FIFTEEN_MINUTE: ("minutes", "15"),
 }
+
+
+_HISTORICAL_UNIT_INTERVAL: dict[Interval, tuple[str, str]] = {
+    Interval.ONE_MINUTE: ("minutes", "1"),
+    Interval.FIVE_MINUTE: ("minutes", "5"),
+    Interval.FIFTEEN_MINUTE: ("minutes", "15"),
+    Interval.ONE_DAY: ("days", "1"),
+}
+
+_client_log = get_logger("broker.upstox.client")
 
 
 class UpstoxClient:
@@ -502,6 +515,97 @@ class UpstoxClient:
         # Upstox returns newest-first; strategies consume oldest-first.
         candles.sort(key=lambda c: c.start_time)
         return candles
+
+    def get_historical_candles(
+        self,
+        instrument_token: str,
+        interval: Interval,
+        from_date: date,
+        to_date: date,
+    ) -> list[Candle]:
+        """Fetch historical candles for ``[from_date, to_date]`` (oldest first)."""
+        unit_interval = _HISTORICAL_UNIT_INTERVAL.get(interval)
+        if unit_interval is None:
+            raise ValueError(f"No historical candle mapping for interval {interval}")
+        unit, size = unit_interval
+        data = self._request(
+            "GET",
+            f"/historical-candle/{instrument_token}/{unit}/{size}/"
+            f"{to_date.isoformat()}/{from_date.isoformat()}",
+            base_url=LIVE_V3_BASE_URL,
+            token_scope="data",
+        )
+        rows = data.get("data", {}).get("candles", [])
+        candles = [
+            Candle(
+                instrument_token=instrument_token,
+                interval=interval,
+                open=float(row[1]),
+                high=float(row[2]),
+                low=float(row[3]),
+                close=float(row[4]),
+                volume=int(row[5]),
+                start_time=datetime.fromisoformat(str(row[0])),
+            )
+            for row in rows
+        ]
+        candles.sort(key=lambda c: c.start_time)
+        return candles
+
+    def get_warmup_candles(
+        self,
+        instrument_token: str,
+        interval: Interval,
+        *,
+        lookback_days: int = 5,
+        now: datetime | None = None,
+        completed_only: bool = True,
+    ) -> list[Candle]:
+        """Fetch merged multi-session + intraday candles for ATR(14) warmup.
+
+        Excludes invalid OHLC bars and (when ``completed_only=True``) any
+        in-progress candle whose bar close time exceeds ``now``.
+        """
+        now_utc = now if now is not None else datetime.now(UTC)
+        if now_utc.tzinfo is None:
+            now_utc = now_utc.replace(tzinfo=UTC)
+        today = session_date(now_utc)
+        from_d = today - timedelta(days=max(1, lookback_days))
+
+        merged: dict[datetime, Candle] = {}
+        try:
+            hist = self.get_historical_candles(instrument_token, interval, from_d, today)
+            for c in hist:
+                merged[c.start_time.astimezone(UTC) if c.start_time.tzinfo else c.start_time] = c
+        except Exception as exc:  # noqa: BLE001 - best-effort prior-session backfill
+            _client_log.warning(
+                "historical_warmup_fetch_failed",
+                token=instrument_token,
+                interval=interval.value,
+                error=str(exc),
+            )
+
+        intra = self.get_intraday_candles(instrument_token, interval)
+        for c in intra:
+            merged[c.start_time.astimezone(UTC) if c.start_time.tzinfo else c.start_time] = c
+
+        bar_delta = timedelta(seconds=interval.seconds)
+        out: list[Candle] = []
+        for ts_key in sorted(merged):
+            c = merged[ts_key]
+            ohlc = (c.open, c.high, c.low, c.close)
+            if not all(math.isfinite(v) and v > 0 for v in ohlc) or c.high < c.low:
+                continue
+            if completed_only:
+                c_start = (
+                    c.start_time.astimezone(UTC)
+                    if c.start_time.tzinfo is not None
+                    else c.start_time.replace(tzinfo=UTC)
+                )
+                if c_start + bar_delta > now_utc:
+                    continue
+            out.append(c)
+        return out
 
     # -- parsing --------------------------------------------------------
     @staticmethod

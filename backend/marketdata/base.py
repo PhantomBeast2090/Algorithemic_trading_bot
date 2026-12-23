@@ -42,4 +42,13 @@ class LiveDataProvider(Protocol):
         ...
 
 
+@runtime_checkable
+class DataHubProtocol(Protocol):
+    """Phase 2+ unified data-hub contract separating live, historical & broker feeds."""
+
+    def is_market_open(self, now: datetime | None = None) -> bool:
+        """Return True when the exchange session is active."""
+        ...
+
+
 TickCallback = Callable[[Tick], None]

@@ -111,6 +111,20 @@ class CandleAggregator:
 
         self._stats.ticks_accepted += 1
         if start > current.start_time:
+            # Detect skipped interval buckets without fabricating missing bars.
+            gap_seconds = (start - current.start_time).total_seconds()
+            expected = float(self._interval.seconds)
+            if gap_seconds > expected * 1.5 and self._on_anomaly is not None:
+                missed = max(1, int(gap_seconds // expected) - 1)
+                self._on_anomaly(
+                    "candle_gap_detected",
+                    {
+                        "token": tick.instrument_token,
+                        "prev_bucket": current.start_time.isoformat(),
+                        "next_bucket": start.isoformat(),
+                        "missed_bars": missed,
+                    },
+                )
             # A new bucket started: finalize the previous candle first.
             self._emit_candle(current)
             self._current[tick.instrument_token] = self._new_candle(tick, start)

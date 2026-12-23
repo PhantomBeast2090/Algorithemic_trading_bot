@@ -145,3 +145,48 @@ class CostModel:
     def charges(self, *, price: float, quantity: int, is_buy: bool) -> float:
         """Return total charges for one executed order leg."""
         return self.itemized_charges(price=price, quantity=quantity, is_buy=is_buy).total
+
+    def round_trip_cost(
+        self,
+        *,
+        entry_price: float,
+        exit_price: float,
+        quantity: int,
+        is_short: bool = False,
+    ) -> float:
+        """Return total round-trip charges (long: BUY->SELL, short: SELL->BUY)."""
+        entry_leg = self.itemized_charges(
+            price=entry_price, quantity=quantity, is_buy=not is_short
+        )
+        exit_leg = self.itemized_charges(
+            price=exit_price, quantity=quantity, is_buy=is_short
+        )
+        return entry_leg.total + exit_leg.total
+
+    def breakeven_price(
+        self,
+        *,
+        entry_price: float,
+        quantity: int,
+        is_short: bool = False,
+        slippage_pct: float = 0.0,
+        spread_bps: float = 0.0,
+    ) -> float:
+        """Compute fee-, slippage-, and spread-aware breakeven exit price."""
+        if entry_price <= 0 or quantity <= 0:
+            return entry_price
+        extra_pct = max(0.0, slippage_pct) + max(0.0, spread_bps) / 10_000.0
+        est_exit = entry_price
+        for _ in range(4):
+            rt_cost = self.round_trip_cost(
+                entry_price=entry_price,
+                exit_price=est_exit,
+                quantity=quantity,
+                is_short=is_short,
+            )
+            per_share = rt_cost / quantity
+            if is_short:
+                est_exit = entry_price - per_share - entry_price * extra_pct
+            else:
+                est_exit = entry_price + per_share + entry_price * extra_pct
+        return max(0.0, est_exit)
