@@ -14,13 +14,13 @@ Provides:
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Literal
 
 from backend.marketdata.models import Candle, Interval
-from strategies.base import Signal, Strategy
+from strategies.base import Signal, Strategy, StrategyContext
 from strategies.donchian_breakout import DonchianBreakoutStrategy
 from strategies.ema_trend_following import EmaTrendFollowingStrategy
 from strategies.momentum_scalper import MomentumScalperStrategy
@@ -60,6 +60,12 @@ class StrategySpec:
     status: StrategyStatus
     profiles: dict[StrategyProfile, Callable[[], Strategy]]
     parameters_by_profile: dict[StrategyProfile, dict[str, Any]]
+    requires_volume: bool = False
+    supports_short: bool = False
+    quarantined: bool = False
+    quarantine_reason: str = ""
+    min_liquidity_turnover_inr: float = 50_000_000.0
+    expected_holding_minutes: tuple[int, int] = (15, 180)
 
 
 @dataclass(slots=True, frozen=True)
@@ -103,6 +109,10 @@ _VERSIONED_REGISTRY: dict[str, dict[str, StrategySpec]] = {
             recommended_intervals=(Interval.FIFTEEN_MINUTE, Interval.ONE_DAY),
             hypothesis="Fast SMA above slow SMA captures sustained directional trend.",
             status=StrategyStatus.REJECTED,
+            quarantined=True,
+            quarantine_reason=(
+                "Phase 0 OOS -4.85%, WR 13.5%, PF 0.19; lagging crossover unsuitable intraday."
+            ),
             profiles={
                 "conservative": lambda: SmaCrossoverStrategy(fast=8, slow=30),
                 "balanced": SmaCrossoverStrategy,
@@ -125,6 +135,8 @@ _VERSIONED_REGISTRY: dict[str, dict[str, StrategySpec]] = {
             recommended_intervals=(Interval.FIFTEEN_MINUTE,),
             hypothesis="Early session range breakout captures institutional opening order flow.",
             status=StrategyStatus.VALIDATION,
+            supports_short=True,
+            expected_holding_minutes=(15, 240),
             profiles={
                 "conservative": lambda: OpeningRangeBreakoutStrategy(
                     opening_candles=4, breakout_buffer_pct=0.1
@@ -151,6 +163,9 @@ _VERSIONED_REGISTRY: dict[str, dict[str, StrategySpec]] = {
             recommended_intervals=(Interval.FIVE_MINUTE, Interval.FIFTEEN_MINUTE),
             hypothesis="Intraday deviations below VWAP revert toward institutional VWAP anchor.",
             status=StrategyStatus.REJECTED,
+            requires_volume=True,
+            supports_short=False,
+            expected_holding_minutes=(10, 120),
             profiles={
                 "conservative": lambda: VwapMeanReversionStrategy(
                     deviation_pct=0.75, rsi_floor=35.0
@@ -182,6 +197,10 @@ _VERSIONED_REGISTRY: dict[str, dict[str, StrategySpec]] = {
             recommended_intervals=(Interval.FIFTEEN_MINUTE,),
             hypothesis="Fast EMA cross up captures short impulse; fails in choppy tape.",
             status=StrategyStatus.REJECTED,
+            quarantined=True,
+            quarantine_reason=(
+                "Phase 0 OOS -4.05% to -6.25%, WR 3.3%-7.4%, PF 0.08-0.23; fee drag & whipsaw."
+            ),
             profiles={
                 "conservative": lambda: MomentumScalperStrategy(
                     fast=5, slow=15, min_atr_pct=0.15
@@ -317,6 +336,8 @@ _VERSIONED_REGISTRY: dict[str, dict[str, StrategySpec]] = {
             recommended_intervals=(Interval.FIFTEEN_MINUTE, Interval.ONE_DAY),
             hypothesis="Volume surge + ATR range expansion confirm institutional breakouts.",
             status=StrategyStatus.BACKTESTING,
+            requires_volume=True,
+            expected_holding_minutes=(20, 240),
             profiles={
                 "conservative": lambda: VolumeVolatilityBreakoutStrategy(
                     lookback=25, volume_multiple=1.8, range_atr_multiple=1.4, exit_ema_period=12
@@ -372,9 +393,76 @@ class PerInstrumentStrategy(Strategy):
         self.name = name
         self._factory = factory
         self._strategies: dict[str, Strategy] = {}
+        self._prepared_keys: set[tuple[str, Any]] = set()
 
     def reset(self) -> None:
         self._strategies.clear()
+        self._prepared_keys.clear()
+
+    def on_historical_candle(self, candle: Candle) -> None:
+        strategy = self._strategies.setdefault(candle.instrument_token, self._factory())
+        strategy.on_historical_candle(candle)
+
+    def prepare_history(
+        self,
+        candles: Sequence[Candle],
+        *,
+        context: StrategyContext | None = None,
+    ) -> None:
+        ordered = sorted(candles, key=lambda c: c.start_time)
+        by_token: dict[str, list[Candle]] = {}
+        for candle in ordered:
+            by_token.setdefault(candle.instrument_token, []).append(candle)
+        for tok, bars in by_token.items():
+            strat = self._strategies.setdefault(tok, self._factory())
+            strat.prepare_history(bars, context=context)
+
+    def on_entry_confirmed(self, instrument_token: str | None = None) -> None:
+        if instrument_token is not None:
+            strat = self._strategies.get(instrument_token)
+            if strat is not None:
+                strat.on_entry_confirmed(instrument_token)
+            return
+        for tok, strat in self._strategies.items():
+            strat.on_entry_confirmed(tok)
+
+    def sync_position_state(
+        self,
+        instrument_token: str | None = None,
+        *,
+        is_open: bool,
+        traded_today: bool = False,
+    ) -> None:
+        if instrument_token is not None:
+            strat = self._strategies.setdefault(instrument_token, self._factory())
+            strat.sync_position_state(
+                instrument_token, is_open=is_open, traded_today=traded_today
+            )
+            return
+        for tok, strat in self._strategies.items():
+            strat.sync_position_state(tok, is_open=is_open, traded_today=traded_today)
+
+    def sync_position_side(
+        self,
+        instrument_token: str | None = None,
+        *,
+        side: str = "LONG",
+    ) -> None:
+        if instrument_token is not None:
+            strat = self._strategies.setdefault(instrument_token, self._factory())
+            strat.sync_position_side(instrument_token, side=side)
+            return
+        for tok, strat in self._strategies.items():
+            strat.sync_position_side(tok, side=side)
+
+    def on_session_closed(self, instrument_token: str | None = None) -> None:
+        if instrument_token is not None:
+            strat = self._strategies.get(instrument_token)
+            if strat is not None:
+                strat.on_session_closed(instrument_token)
+            return
+        for tok, strat in self._strategies.items():
+            strat.on_session_closed(tok)
 
     def on_position_closed(
         self, instrument_token: str | None = None, *, was_rejected: bool = False
@@ -386,6 +474,21 @@ class PerInstrumentStrategy(Strategy):
             return
         for tok, strat in self._strategies.items():
             strat.on_position_closed(tok, was_rejected=was_rejected)
+
+    def state_snapshot(self, instrument_token: str | None = None) -> dict[str, Any]:
+        if instrument_token is not None:
+            strat = self._strategies.get(instrument_token)
+            if strat is not None:
+                snap = strat.state_snapshot(instrument_token)
+                snap.setdefault("wrapper", self.name)
+                return snap
+            return {"strategy": self.name, "strategy_state": "UNINITIALIZED"}
+        return {
+            "strategy": self.name,
+            "instruments": {
+                tok: strat.state_snapshot(tok) for tok, strat in sorted(self._strategies.items())
+            },
+        }
 
     def on_candle(self, candle: Candle) -> Signal:
         strategy = self._strategies.setdefault(candle.instrument_token, self._factory())

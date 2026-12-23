@@ -1,35 +1,11 @@
-"""Donchian Channel Breakout strategy (Turtle-style asymmetric channels).
-
-Hypothesis:
-  Sustained directional moves begin when price breaks above the highest high of
-  the prior ``entry_period`` bars. Exiting on a shorter ``exit_period`` channel
-  low lets winning trends run while cutting reversals earlier.
-
-Mathematical Logic:
-  - Entry channel: ``max(high[t - entry_period : t])`` (strictly prior bars).
-  - Exit channel: ``min(low[t - exit_period : t])`` (strictly prior bars).
-  - Optional ADX filter: requires ``ADX(adx_period) >= min_adx`` to avoid weak
-    range-bound false breakouts.
-
-Entry Rules (Long-Only):
-  1. Both channels (and ADX if ``min_adx > 0``) have warmed up.
-  2. ``candle.close > prior_entry_high``.
-  3. ``min_adx <= 0`` or ``adx >= min_adx``.
-
-Exit Rules:
-  - Signal exit when ``candle.close < prior_exit_low``.
-  - Protective ATR stop-loss managed by the engine.
-
-Position Sizing & Risk Management:
-  - Sized via ``RiskManager`` (risk % / ATR stop distance).
-  - ``on_position_closed(was_rejected=False)`` prevents immediate re-entry until
-    price pulls back at or below ``prior_entry_high``.
-"""
+"""Donchian Channel Breakout strategy (Turtle-style asymmetric channels)."""
 
 from __future__ import annotations
 
+from typing import Any
+
 from backend.marketdata.models import Candle
-from strategies.base import Signal, SignalType, Strategy
+from strategies.base import ProcessingMode, Signal, SignalType, Strategy
 from strategies.indicators import ADX, DonchianChannel
 
 
@@ -54,11 +30,31 @@ class DonchianBreakoutStrategy(Strategy):
         self.reset()
 
     def reset(self) -> None:
+        super().reset()
         self._entry_ch = DonchianChannel(self._entry_period)
         self._exit_ch = DonchianChannel(self._exit_period)
         self._adx = ADX(self._adx_period)
         self._in_position = False
         self._await_reset = False
+        self._last_entry_upper: float | None = None
+        self._last_exit_lower: float | None = None
+        self._last_adx: float | None = None
+        self._last_failed = ""
+
+    def on_entry_confirmed(self, instrument_token: str | None = None) -> None:
+        self._in_position = True
+        self._await_reset = False
+
+    def sync_position_state(
+        self,
+        instrument_token: str | None = None,
+        *,
+        is_open: bool,
+        traded_today: bool = False,
+    ) -> None:
+        self._in_position = bool(is_open)
+        if not is_open:
+            self._await_reset = False
 
     def on_position_closed(
         self, instrument_token: str | None = None, *, was_rejected: bool = False
@@ -67,14 +63,32 @@ class DonchianBreakoutStrategy(Strategy):
         if not was_rejected:
             self._await_reset = True
 
+    def on_historical_candle(self, candle: Candle) -> None:
+        self._process_candle(candle, mode=ProcessingMode.HISTORICAL)
+
     def on_candle(self, candle: Candle) -> Signal:
+        return self._process_candle(candle, mode=ProcessingMode.LIVE)
+
+    def _process_candle(self, candle: Candle, *, mode: ProcessingMode) -> Signal:
         prior_entry = self._entry_ch.update(candle.high, candle.low)
         prior_exit = self._exit_ch.update(candle.high, candle.low)
         adx_val = self._adx.update(candle.high, candle.low, candle.close)
 
-        hold = Signal(SignalType.HOLD, candle.instrument_token, candle.close)
+        self._last_entry_upper = prior_entry.upper if prior_entry is not None else None
+        self._last_exit_lower = prior_exit.lower if prior_exit is not None else None
+        self._last_adx = adx_val.adx if adx_val is not None else None
+
+        def _hold(reason: str) -> Signal:
+            self._last_failed = reason
+            return Signal(SignalType.HOLD, candle.instrument_token, candle.close, reason=reason)
+
         if prior_entry is None or prior_exit is None:
-            return hold
+            return _hold("INDICATORS_NOT_READY")
+
+        if mode is ProcessingMode.HISTORICAL:
+            self._in_position = False
+            self._await_reset = False
+            return _hold("HISTORICAL_WARMUP")
 
         if candle.close <= prior_entry.upper:
             self._await_reset = False
@@ -87,6 +101,7 @@ class DonchianBreakoutStrategy(Strategy):
             and adx_ok
         ):
             self._in_position = True
+            self._last_failed = ""
             return Signal(
                 SignalType.ENTER_LONG,
                 candle.instrument_token,
@@ -99,6 +114,7 @@ class DonchianBreakoutStrategy(Strategy):
 
         if self._in_position and candle.close < prior_exit.lower:
             self._in_position = False
+            self._last_failed = ""
             return Signal(
                 SignalType.EXIT_LONG,
                 candle.instrument_token,
@@ -108,4 +124,35 @@ class DonchianBreakoutStrategy(Strategy):
                     f"low {prior_exit.lower:.2f}"
                 ),
             )
-        return hold
+
+        if self._in_position:
+            return _hold("IN_POSITION_HOLDING")
+        if self._await_reset:
+            return _hold("AWAITING_PULLBACK_RESET")
+        if not adx_ok:
+            return _hold("ADX_BELOW_THRESHOLD")
+        return _hold("PRICE_BELOW_BREAKOUT_LEVEL")
+
+    def state_snapshot(self, instrument_token: str | None = None) -> dict[str, Any]:
+        return {
+            "strategy": self.name,
+            "strategy_state": (
+                "IN_POSITION"
+                if self._in_position
+                else "AWAITING_RESET"
+                if self._await_reset
+                else "READY"
+                if self._last_entry_upper is not None
+                else "INITIALISING"
+            ),
+            "in_position": self._in_position,
+            "await_reset": self._await_reset,
+            "entry_high": (
+                round(self._last_entry_upper, 4) if self._last_entry_upper is not None else None
+            ),
+            "exit_low": (
+                round(self._last_exit_lower, 4) if self._last_exit_lower is not None else None
+            ),
+            "adx": round(self._last_adx, 2) if self._last_adx is not None else None,
+            "failed_condition": self._last_failed,
+        }

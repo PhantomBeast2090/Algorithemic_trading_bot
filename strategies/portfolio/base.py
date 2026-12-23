@@ -104,33 +104,187 @@ NIFTY75_UNIVERSE: tuple[str, ...] = NIFTY50_UNIVERSE + (
     "CUMMINSIND.NS",
 )
 
-# Verified Upstox instrument tokens present in the repository watchlists.
+# Official Upstox NSE_EQ instrument keys verified from
+# https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz
 NSE_SYMBOL_TO_UPSTOX_TOKEN: dict[str, str] = {
     "RELIANCE.NS": "NSE_EQ|INE002A01018",
-    "TATASTEEL.NS": "NSE_EQ|INE081A01020",
-    "NTPC.NS": "NSE_EQ|INE733E01010",
-    "POWERGRID.NS": "NSE_EQ|INE752E01010",
-    "ONGC.NS": "NSE_EQ|INE213A01029",
-    "COALINDIA.NS": "NSE_EQ|INE522F01014",
-    "IOC.NS": "NSE_EQ|INE242A01010",
-    "GAIL.NS": "NSE_EQ|INE129A01019",
-    "BEL.NS": "NSE_EQ|INE263A01024",
-    "SBIN.NS": "NSE_EQ|INE062A01020",
+    "TCS.NS": "NSE_EQ|INE467B01029",
     "HDFCBANK.NS": "NSE_EQ|INE040A01034",
     "ICICIBANK.NS": "NSE_EQ|INE090A01021",
-    "AXISBANK.NS": "NSE_EQ|INE238A01034",
-    "KOTAKBANK.NS": "NSE_EQ|INE237A01028",
-    "BANKBARODA.NS": "NSE_EQ|INE028A01039",
     "INFY.NS": "NSE_EQ|INE009A01021",
-    "TCS.NS": "NSE_EQ|INE467B01029",
+    "HINDUNILVR.NS": "NSE_EQ|INE030A01027",
+    "ITC.NS": "NSE_EQ|INE154A01025",
+    "SBIN.NS": "NSE_EQ|INE062A01020",
+    "BHARTIARTL.NS": "NSE_EQ|INE397D01024",
+    "KOTAKBANK.NS": "NSE_EQ|INE237A01036",
+    "LT.NS": "NSE_EQ|INE018A01030",
+    "AXISBANK.NS": "NSE_EQ|INE238A01034",
+    "ASIANPAINT.NS": "NSE_EQ|INE021A01026",
+    "MARUTI.NS": "NSE_EQ|INE585B01010",
+    "SUNPHARMA.NS": "NSE_EQ|INE044A01036",
+    "TITAN.NS": "NSE_EQ|INE280A01028",
+    "BAJFINANCE.NS": "NSE_EQ|INE296A01032",
+    "ULTRACEMCO.NS": "NSE_EQ|INE481G01011",
+    "NESTLEIND.NS": "NSE_EQ|INE239A01024",
     "WIPRO.NS": "NSE_EQ|INE075A01022",
     "HCLTECH.NS": "NSE_EQ|INE860A01027",
-    "TECHM.NS": "NSE_EQ|INE669C01036",
-    "ITC.NS": "NSE_EQ|INE154A01025",
-    "HINDALCO.NS": "NSE_EQ|INE038A01020",
-    "VEDL.NS": "NSE_EQ|INE205A01025",
-    "DLF.NS": "NSE_EQ|INE271C01023",
+    "NTPC.NS": "NSE_EQ|INE733E01010",
+    "POWERGRID.NS": "NSE_EQ|INE752E01010",
+    "M&M.NS": "NSE_EQ|INE101A01026",
+    "ONGC.NS": "NSE_EQ|INE213A01029",
+    "JSWSTEEL.NS": "NSE_EQ|INE019A01038",
+    "TATASTEEL.NS": "NSE_EQ|INE081A01020",
     "ADANIPORTS.NS": "NSE_EQ|INE742F01042",
+    "BAJAJFINSV.NS": "NSE_EQ|INE918I01026",
+    "COALINDIA.NS": "NSE_EQ|INE522F01014",
+    "TECHM.NS": "NSE_EQ|INE669C01036",
+    "INDUSINDBK.NS": "NSE_EQ|INE095A01012",
+    "HINDALCO.NS": "NSE_EQ|INE038A01020",
+    "DRREDDY.NS": "NSE_EQ|INE089A01031",
+    "CIPLA.NS": "NSE_EQ|INE059A01026",
+    "EICHERMOT.NS": "NSE_EQ|INE066A01021",
+    "DIVISLAB.NS": "NSE_EQ|INE361B01024",
+    "GRASIM.NS": "NSE_EQ|INE047A01021",
+    "BRITANNIA.NS": "NSE_EQ|INE216A01030",
+    "HEROMOTOCO.NS": "NSE_EQ|INE158A01026",
+    "APOLLOHOSP.NS": "NSE_EQ|INE437A01024",
+    "TATACONSUM.NS": "NSE_EQ|INE192A01025",
+    "BPCL.NS": "NSE_EQ|INE029A01011",
+    "SHRIRAMFIN.NS": "NSE_EQ|INE721A01047",
+    "TRENT.NS": "NSE_EQ|INE849A01020",
+    "BEL.NS": "NSE_EQ|INE263A01024",
+    "BAJAJ-AUTO.NS": "NSE_EQ|INE917I01010",
+    "PIDILITIND.NS": "NSE_EQ|INE318A01026",
+    "SIEMENS.NS": "NSE_EQ|INE003A01024",
+    "ABB.NS": "NSE_EQ|INE117A01022",
+    "HAVELLS.NS": "NSE_EQ|INE176B01034",
+    "GODREJCP.NS": "NSE_EQ|INE102D01028",
+    "DABUR.NS": "NSE_EQ|INE016A01026",
+    "MARICO.NS": "NSE_EQ|INE196A01026",
+    "COLPAL.NS": "NSE_EQ|INE259A01022",
+    "BERGEPAINT.NS": "NSE_EQ|INE463A01038",
+    "AMBUJACEM.NS": "NSE_EQ|INE079A01024",
+    "SHREECEM.NS": "NSE_EQ|INE070A01015",
+    "DLF.NS": "NSE_EQ|INE271C01023",
+    "CHOLAFIN.NS": "NSE_EQ|INE121A01024",
+    "BANKBARODA.NS": "NSE_EQ|INE028A01039",
+    "GAIL.NS": "NSE_EQ|INE129A01019",
+    "IOC.NS": "NSE_EQ|INE242A01010",
+    "VEDL.NS": "NSE_EQ|INE205A01025",
+    "TORNTPHARM.NS": "NSE_EQ|INE685A01028",
+    "LUPIN.NS": "NSE_EQ|INE326A01037",
+    "AUROPHARMA.NS": "NSE_EQ|INE406A01037",
+    "TVSMOTOR.NS": "NSE_EQ|INE494B01023",
+    "BOSCHLTD.NS": "NSE_EQ|INE323A01026",
+    "INDIGO.NS": "NSE_EQ|INE646L01027",
+    "NAUKRI.NS": "NSE_EQ|INE663F01032",
+    "PIIND.NS": "NSE_EQ|INE603J01030",
+    "SRF.NS": "NSE_EQ|INE647A01010",
+    "PAGEIND.NS": "NSE_EQ|INE761H01022",
+    "MUTHOOTFIN.NS": "NSE_EQ|INE414G01012",
+    "CUMMINSIND.NS": "NSE_EQ|INE298A01020",
+    "GOLDBEES.NS": "NSE_EQ|INF204KB17I5",
+}
+
+UPSTOX_TOKEN_TO_NSE_SYMBOL: dict[str, str] = {
+    tok: sym for sym, tok in NSE_SYMBOL_TO_UPSTOX_TOKEN.items()
+}
+
+NSE_SYMBOL_TO_SECTOR: dict[str, str] = {
+    # BANKING (7)
+    "HDFCBANK.NS": "BANKING",
+    "ICICIBANK.NS": "BANKING",
+    "SBIN.NS": "BANKING",
+    "KOTAKBANK.NS": "BANKING",
+    "AXISBANK.NS": "BANKING",
+    "INDUSINDBK.NS": "BANKING",
+    "BANKBARODA.NS": "BANKING",
+    # FINANCIAL_SERVICES (5)
+    "BAJFINANCE.NS": "FINANCIAL_SERVICES",
+    "BAJAJFINSV.NS": "FINANCIAL_SERVICES",
+    "SHRIRAMFIN.NS": "FINANCIAL_SERVICES",
+    "CHOLAFIN.NS": "FINANCIAL_SERVICES",
+    "MUTHOOTFIN.NS": "FINANCIAL_SERVICES",
+    # IT (5)
+    "TCS.NS": "IT",
+    "INFY.NS": "IT",
+    "WIPRO.NS": "IT",
+    "HCLTECH.NS": "IT",
+    "TECHM.NS": "IT",
+    # ENERGY (8)
+    "RELIANCE.NS": "ENERGY",
+    "ONGC.NS": "ENERGY",
+    "NTPC.NS": "ENERGY",
+    "POWERGRID.NS": "ENERGY",
+    "COALINDIA.NS": "ENERGY",
+    "BPCL.NS": "ENERGY",
+    "GAIL.NS": "ENERGY",
+    "IOC.NS": "ENERGY",
+    # AUTO (7)
+    "MARUTI.NS": "AUTO",
+    "M&M.NS": "AUTO",
+    "EICHERMOT.NS": "AUTO",
+    "HEROMOTOCO.NS": "AUTO",
+    "BAJAJ-AUTO.NS": "AUTO",
+    "TVSMOTOR.NS": "AUTO",
+    "BOSCHLTD.NS": "AUTO",
+    # FMCG (9)
+    "HINDUNILVR.NS": "FMCG",
+    "ITC.NS": "FMCG",
+    "NESTLEIND.NS": "FMCG",
+    "BRITANNIA.NS": "FMCG",
+    "TATACONSUM.NS": "FMCG",
+    "GODREJCP.NS": "FMCG",
+    "DABUR.NS": "FMCG",
+    "MARICO.NS": "FMCG",
+    "COLPAL.NS": "FMCG",
+    # PHARMA (7)
+    "SUNPHARMA.NS": "PHARMA",
+    "DRREDDY.NS": "PHARMA",
+    "CIPLA.NS": "PHARMA",
+    "DIVISLAB.NS": "PHARMA",
+    "TORNTPHARM.NS": "PHARMA",
+    "LUPIN.NS": "PHARMA",
+    "AUROPHARMA.NS": "PHARMA",
+    # HEALTHCARE (1)
+    "APOLLOHOSP.NS": "HEALTHCARE",
+    # METALS (4)
+    "JSWSTEEL.NS": "METALS",
+    "TATASTEEL.NS": "METALS",
+    "HINDALCO.NS": "METALS",
+    "VEDL.NS": "METALS",
+    # INFRA_CAPITAL_GOODS (6)
+    "LT.NS": "INFRA_CAPITAL_GOODS",
+    "ADANIPORTS.NS": "INFRA_CAPITAL_GOODS",
+    "BEL.NS": "INFRA_CAPITAL_GOODS",
+    "SIEMENS.NS": "INFRA_CAPITAL_GOODS",
+    "ABB.NS": "INFRA_CAPITAL_GOODS",
+    "CUMMINSIND.NS": "INFRA_CAPITAL_GOODS",
+    # CEMENT_MATERIALS (7)
+    "ULTRACEMCO.NS": "CEMENT_MATERIALS",
+    "GRASIM.NS": "CEMENT_MATERIALS",
+    "AMBUJACEM.NS": "CEMENT_MATERIALS",
+    "SHREECEM.NS": "CEMENT_MATERIALS",
+    "ASIANPAINT.NS": "CEMENT_MATERIALS",
+    "BERGEPAINT.NS": "CEMENT_MATERIALS",
+    "PIDILITIND.NS": "CEMENT_MATERIALS",
+    # CONSUMER_DURABLES (4)
+    "TITAN.NS": "CONSUMER_DURABLES",
+    "TRENT.NS": "CONSUMER_DURABLES",
+    "HAVELLS.NS": "CONSUMER_DURABLES",
+    "PAGEIND.NS": "CONSUMER_DURABLES",
+    # TELECOM (1)
+    "BHARTIARTL.NS": "TELECOM",
+    # CHEMICALS (2)
+    "PIIND.NS": "CHEMICALS",
+    "SRF.NS": "CHEMICALS",
+    # REALTY (1)
+    "DLF.NS": "REALTY",
+    # AVIATION_INTERNET (2)
+    "INDIGO.NS": "AVIATION_INTERNET",
+    "NAUKRI.NS": "AVIATION_INTERNET",
+    # SAFE HAVEN (1)
+    "GOLDBEES.NS": "GOLD_ETF",
 }
 
 
@@ -142,6 +296,79 @@ def resolve_upstox_token(symbol: str) -> str | None:
     if not clean.endswith(".NS"):
         return NSE_SYMBOL_TO_UPSTOX_TOKEN.get(f"{clean}.NS")
     return None
+
+
+def resolve_nse_symbol(symbol_or_token: str) -> str:
+    """Normalize a Yahoo ``.NS`` symbol or Upstox ``NSE_EQ|ISIN`` token to canonical NSE symbol."""
+    clean = symbol_or_token.strip().upper()
+    if clean in UPSTOX_TOKEN_TO_NSE_SYMBOL:
+        return UPSTOX_TOKEN_TO_NSE_SYMBOL[clean]
+    if clean in NSE_SYMBOL_TO_UPSTOX_TOKEN:
+        return clean
+    if (
+        "|" not in clean
+        and not clean.endswith(".NS")
+        and f"{clean}.NS" in NSE_SYMBOL_TO_UPSTOX_TOKEN
+    ):
+        return f"{clean}.NS"
+    return symbol_or_token.strip()
+
+
+def resolve_sector(symbol_or_token: str) -> str | None:
+    """Resolve the NSE sector label for a Yahoo symbol or Upstox token, if known."""
+    sym = resolve_nse_symbol(symbol_or_token).upper()
+    if sym in NSE_SYMBOL_TO_SECTOR:
+        return NSE_SYMBOL_TO_SECTOR[sym]
+    if not sym.endswith(".NS"):
+        return NSE_SYMBOL_TO_SECTOR.get(f"{sym}.NS")
+    return None
+
+
+@dataclass(slots=True, frozen=True)
+class UniverseMetadata:
+    """Explicit disclosure of universe coverage and survivorship-bias boundaries."""
+
+    name: str
+    actual_count: int
+    nominal_index_count: int
+    survivorship_bias_disclosed: bool
+    notes: str
+
+
+def get_universe_metadata(universe: str) -> UniverseMetadata:
+    """Return accurate member count and survivorship-bias disclosure for a universe preset."""
+    key = universe.strip().lower()
+    if key == "nifty50":
+        return UniverseMetadata(
+            name="nifty50",
+            actual_count=len(NIFTY50_UNIVERSE),
+            nominal_index_count=50,
+            survivorship_bias_disclosed=True,
+            notes=(
+                "Covers 47 liquid Nifty 50 constituents with 10y (2016-2026) Yahoo history; "
+                "3 recent index additions excluded. Static 2026 membership introduces "
+                "historical survivorship bias across multi-year backtests."
+            ),
+        )
+    if key == "nifty75":
+        return UniverseMetadata(
+            name="nifty75",
+            actual_count=len(NIFTY75_UNIVERSE),
+            nominal_index_count=75,
+            survivorship_bias_disclosed=True,
+            notes=(
+                "Covers 76 liquid Large + Next-50 constituents; static 2026 membership "
+                "carries survivorship bias across multi-year backtests."
+            ),
+        )
+    custom = [s.strip() for s in universe.split(",") if s.strip()]
+    return UniverseMetadata(
+        name="custom",
+        actual_count=len(set(custom)),
+        nominal_index_count=len(set(custom)),
+        survivorship_bias_disclosed=True,
+        notes="Custom symbol list; verify constituent availability at evaluation timestamps.",
+    )
 
 
 @dataclass(slots=True, frozen=True)

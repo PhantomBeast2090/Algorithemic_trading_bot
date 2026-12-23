@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from typing import Any
 
 from backend.marketdata.models import Candle
 from backtesting.validation import RegimeBreakdown
@@ -49,18 +50,14 @@ class RegimePerformanceTable:
         self,
         entries: dict[tuple[str, MarketRegime], RegimePerformanceEntry] | None = None,
     ) -> None:
-        self._entries: dict[tuple[str, MarketRegime], RegimePerformanceEntry] = dict(
-            entries or {}
-        )
+        self._entries: dict[tuple[str, MarketRegime], RegimePerformanceEntry] = dict(entries or {})
 
     def set_entry(
         self, strategy_name: str, regime: MarketRegime, entry: RegimePerformanceEntry
     ) -> None:
         self._entries[(strategy_name, regime)] = entry
 
-    def get(
-        self, strategy_name: str, regime: MarketRegime
-    ) -> RegimePerformanceEntry | None:
+    def get(self, strategy_name: str, regime: MarketRegime) -> RegimePerformanceEntry | None:
         return self._entries.get((strategy_name, regime))
 
     @classmethod
@@ -112,6 +109,9 @@ class SelectionConfig:
     min_recent_win_rate: float = 20.0
     min_score_threshold: float = 0.0
     require_table_edge: bool = False
+    include_quarantined: bool = False
+    expectancy_shrinkage_k: float = 20.0
+    cooldown_bars_after_exit: int = 0
 
 
 @dataclass(slots=True)
@@ -123,6 +123,8 @@ class SelectionContext:
     open_slots: int
     is_halted: bool = False
     degradation_by_strategy: dict[str, DegradationState] = field(default_factory=dict)
+    spread_bps: float = 0.0
+    has_live_volume: bool = True
 
 
 @dataclass(slots=True)
@@ -238,12 +240,14 @@ class StrategySelector:
             rejected_candidates=rejected,
         )
 
-    def _check_candidate(
-        self, spec: StrategySpec, context: SelectionContext
-    ) -> str | None:
+    def _check_candidate(self, spec: StrategySpec, context: SelectionContext) -> str | None:
         cfg = self._config
         primary = context.regime.primary_regime
 
+        if spec.quarantined and not cfg.include_quarantined:
+            return f"quarantined:{spec.quarantine_reason or 'poor_oos_evidence'}"
+        if spec.requires_volume and not context.has_live_volume:
+            return "missing_live_volume"
         if primary in spec.blocked_regimes:
             return f"blocked_in_{primary.value}"
         if spec.preferred_regimes and primary not in spec.preferred_regimes:
@@ -276,9 +280,7 @@ class StrategySelector:
 
         return None
 
-    def _score_candidate(
-        self, spec: StrategySpec, context: SelectionContext
-    ) -> float:
+    def _score_candidate(self, spec: StrategySpec, context: SelectionContext) -> float:
         primary = context.regime.primary_regime
         score = 1.0 if primary in spec.preferred_regimes else 0.0
         score += 0.5 * context.regime.confidence
@@ -289,9 +291,15 @@ class StrategySelector:
                 pf_capped = (
                     3.0 if math.isinf(entry.profit_factor) else min(3.0, entry.profit_factor)
                 )
-                score += (pf_capped - 1.0) * 1.5
-                score += max(-1.0, min(2.0, entry.expectancy_bps / 25.0))
-                score += max(-1.0, min(1.5, entry.sharpe * 0.5))
+                shrink = entry.trades / (
+                    entry.trades + max(1.0, self._config.expectancy_shrinkage_k)
+                )
+                adj_exp_bps = entry.expectancy_bps * shrink - context.spread_bps
+                score += (pf_capped - 1.0) * 1.5 * shrink
+                score += max(-1.5, min(2.5, adj_exp_bps / 25.0))
+                score += max(-1.0, min(1.5, entry.sharpe * 0.5 * shrink))
+        elif context.spread_bps > 0:
+            score -= context.spread_bps / 50.0
 
         deg = context.degradation_by_strategy.get(spec.name)
         if deg is not None and deg.recent_trades >= 5:
@@ -308,6 +316,128 @@ class StrategySelector:
             regime=regime,
             reason=reason,
         )
+
+
+@dataclass(slots=True)
+class StrategyTradeStat:
+    opportunities: int = 0
+    accepted: int = 0
+    rejected: int = 0
+    gross_pnl: float = 0.0
+    net_pnl: float = 0.0
+    costs: float = 0.0
+    slippage: float = 0.0
+    wins: int = 0
+    losses: int = 0
+    gross_profit: float = 0.0
+    gross_loss: float = 0.0
+    total_hold_minutes: float = 0.0
+    peak_pnl: float = 0.0
+    max_drawdown: float = 0.0
+    by_regime: dict[str, float] = field(default_factory=dict)
+    by_time_bucket: dict[str, float] = field(default_factory=dict)
+    long_pnl: float = 0.0
+    short_pnl: float = 0.0
+
+    @property
+    def win_rate_pct(self) -> float:
+        total = self.wins + self.losses
+        return (self.wins / total * 100.0) if total > 0 else 0.0
+
+    @property
+    def profit_factor(self) -> float:
+        if self.gross_loss <= 0:
+            return math.inf if self.gross_profit > 0 else 0.0
+        return self.gross_profit / self.gross_loss
+
+    @property
+    def expectancy_inr(self) -> float:
+        total = self.wins + self.losses
+        return (self.net_pnl / total) if total > 0 else 0.0
+
+    @property
+    def avg_hold_minutes(self) -> float:
+        total = self.wins + self.losses
+        return (self.total_hold_minutes / total) if total > 0 else 0.0
+
+
+class StrategyPerformanceTracker:
+    """Tracks per-strategy intraday performance across regimes, time & direction."""
+
+    def __init__(self) -> None:
+        self._stats: dict[str, StrategyTradeStat] = {}
+
+    def _get(self, name: str) -> StrategyTradeStat:
+        return self._stats.setdefault(name, StrategyTradeStat())
+
+    def record_opportunity(self, strategy_name: str, *, accepted: bool) -> None:
+        st = self._get(strategy_name)
+        st.opportunities += 1
+        if accepted:
+            st.accepted += 1
+        else:
+            st.rejected += 1
+
+    def record_trade(
+        self,
+        *,
+        strategy_name: str,
+        gross_pnl: float,
+        costs: float,
+        slippage: float = 0.0,
+        hold_minutes: float = 0.0,
+        regime: str = "UNKNOWN",
+        time_bucket: str = "MID",
+        direction: str = "LONG",
+    ) -> None:
+        st = self._get(strategy_name)
+        net = gross_pnl - costs
+        st.gross_pnl += gross_pnl
+        st.net_pnl += net
+        st.costs += costs
+        st.slippage += slippage
+        st.total_hold_minutes += max(0.0, hold_minutes)
+        if net > 0:
+            st.wins += 1
+            st.gross_profit += net
+        elif net < 0:
+            st.losses += 1
+            st.gross_loss += abs(net)
+        st.peak_pnl = max(st.peak_pnl, st.net_pnl)
+        st.max_drawdown = max(st.max_drawdown, st.peak_pnl - st.net_pnl)
+        st.by_regime[regime] = st.by_regime.get(regime, 0.0) + net
+        st.by_time_bucket[time_bucket] = st.by_time_bucket.get(time_bucket, 0.0) + net
+        if direction.upper() == "SHORT":
+            st.short_pnl += net
+        else:
+            st.long_pnl += net
+
+    def snapshot(self) -> dict[str, dict[str, Any]]:
+        return {
+            name: {
+                "opportunities": st.opportunities,
+                "accepted": st.accepted,
+                "rejected": st.rejected,
+                "gross_pnl": round(st.gross_pnl, 2),
+                "net_pnl": round(st.net_pnl, 2),
+                "costs": round(st.costs, 2),
+                "slippage": round(st.slippage, 2),
+                "wins": st.wins,
+                "losses": st.losses,
+                "win_rate_pct": round(st.win_rate_pct, 2),
+                "profit_factor": (
+                    "inf" if math.isinf(st.profit_factor) else round(st.profit_factor, 2)
+                ),
+                "expectancy_inr": round(st.expectancy_inr, 2),
+                "max_drawdown": round(st.max_drawdown, 2),
+                "avg_hold_minutes": round(st.avg_hold_minutes, 1),
+                "long_pnl": round(st.long_pnl, 2),
+                "short_pnl": round(st.short_pnl, 2),
+                "by_regime": {k: round(v, 2) for k, v in st.by_regime.items()},
+                "by_time_bucket": {k: round(v, 2) for k, v in st.by_time_bucket.items()},
+            }
+            for name, st in sorted(self._stats.items())
+        }
 
 
 class AdaptiveSelectorStrategy(Strategy):
@@ -348,27 +478,95 @@ class AdaptiveSelectorStrategy(Strategy):
         self._strategies: dict[str, Strategy] = {}
         self._volumes: list[int] = []
         self._active_strategy: str | None = None
+        self._active_side: str = "LONG"
+        self._cooldown_remaining: int = 0
+        self._pending_order: bool = False
         self.last_decision: SelectionDecision | None = None
         self.reset()
 
     def reset(self) -> None:
+        super().reset()
         self._classifier.reset()
         self._strategies = {
-            name: create_strategy(name, profile=self._profile)
-            for name in self._candidate_names
+            name: create_strategy(name, profile=self._profile) for name in self._candidate_names
         }
         self._volumes = []
         self._active_strategy = None
+        self._active_side = "LONG"
+        self._cooldown_remaining = 0
+        self._pending_order = False
         self.last_decision = None
+
+    def set_pending_order(self, active: bool) -> None:
+        self._pending_order = active
+
+    def on_historical_candle(self, candle: Candle) -> None:
+        self._classifier.update(candle)
+        self._volumes.append(candle.volume)
+        if len(self._volumes) > 20:
+            self._volumes.pop(0)
+        for strat in self._strategies.values():
+            strat.on_historical_candle(candle)
+        self._active_strategy = None
+
+    def on_entry_confirmed(self, instrument_token: str | None = None) -> None:
+        self._pending_order = False
+        if self._active_strategy is not None:
+            strat = self._strategies.get(self._active_strategy)
+            if strat is not None:
+                strat.on_entry_confirmed(instrument_token)
+
+    def sync_position_state(
+        self,
+        instrument_token: str | None = None,
+        *,
+        is_open: bool,
+        traded_today: bool = False,
+    ) -> None:
+        if not is_open:
+            self._active_strategy = None
+        if self._active_strategy is not None and self._active_strategy in self._strategies:
+            self._strategies[self._active_strategy].sync_position_state(
+                instrument_token, is_open=is_open, traded_today=traded_today
+            )
+        else:
+            for strat in self._strategies.values():
+                strat.sync_position_state(
+                    instrument_token, is_open=is_open, traded_today=traded_today
+                )
+
+    def on_session_closed(self, instrument_token: str | None = None) -> None:
+        self._active_strategy = None
+        for strat in self._strategies.values():
+            strat.on_session_closed(instrument_token)
+
+    def state_snapshot(self, instrument_token: str | None = None) -> dict[str, Any]:
+        snap: dict[str, Any] = {
+            "strategy": self.name,
+            "strategy_state": "IN_POSITION" if self._active_strategy else "READY",
+            "active_strategy": self._active_strategy,
+            "last_regime": (
+                self.last_decision.regime.value if self.last_decision is not None else None
+            ),
+        }
+        if self._active_strategy and self._active_strategy in self._strategies:
+            snap["active_child_state"] = self._strategies[self._active_strategy].state_snapshot(
+                instrument_token
+            )
+        return snap
 
     def on_position_closed(
         self, instrument_token: str | None = None, *, was_rejected: bool = False
     ) -> None:
+        self._pending_order = False
+        if not was_rejected and self._selector._config.cooldown_bars_after_exit > 0:
+            self._cooldown_remaining = self._selector._config.cooldown_bars_after_exit
         if self._active_strategy is not None:
             strat = self._strategies.get(self._active_strategy)
             if strat is not None:
                 strat.on_position_closed(instrument_token, was_rejected=was_rejected)
             self._active_strategy = None
+            self._active_side = "LONG"
         else:
             for strat in self._strategies.values():
                 strat.on_position_closed(instrument_token, was_rejected=was_rejected)
@@ -382,8 +580,7 @@ class AdaptiveSelectorStrategy(Strategy):
 
         # Keep every candidate strategy warm on every bar.
         signals: dict[str, Signal] = {
-            name: strat.on_candle(candle)
-            for name, strat in self._strategies.items()
+            name: strat.on_candle(candle) for name, strat in self._strategies.items()
         }
 
         hold = Signal(SignalType.HOLD, candle.instrument_token, candle.close)
@@ -391,16 +588,46 @@ class AdaptiveSelectorStrategy(Strategy):
         # If currently in a position, forward the active strategy's exit unfiltered.
         if self._active_strategy is not None:
             sig = signals[self._active_strategy]
-            if sig.type is SignalType.EXIT_LONG:
+            expected_exit = (
+                SignalType.EXIT_SHORT if self._active_side == "SHORT" else SignalType.EXIT_LONG
+            )
+            if sig.type is expected_exit:
                 self._active_strategy = None
+                self._active_side = "LONG"
+                if self._selector._config.cooldown_bars_after_exit > 0:
+                    self._cooldown_remaining = self._selector._config.cooldown_bars_after_exit
                 return sig
-            # Keep non-active candidates synchronized if they emit ENTER_LONG.
+            # Keep non-active candidates synchronized if they emit entry signals.
             for name, s in signals.items():
-                if name != self._active_strategy and s.type is SignalType.ENTER_LONG:
+                if name != self._active_strategy and s.type in {
+                    SignalType.ENTER_LONG,
+                    SignalType.ENTER_SHORT,
+                }:
                     self._strategies[name].on_position_closed(
                         candle.instrument_token, was_rejected=True
                     )
             return hold
+
+        if self._pending_order:
+            for name, s in signals.items():
+                if s.type in {SignalType.ENTER_LONG, SignalType.ENTER_SHORT}:
+                    self._strategies[name].on_position_closed(
+                        candle.instrument_token, was_rejected=True
+                    )
+            return Signal(
+                SignalType.HOLD, candle.instrument_token, candle.close, reason="PENDING_ORDER"
+            )
+
+        if self._cooldown_remaining > 0:
+            self._cooldown_remaining -= 1
+            for name, s in signals.items():
+                if s.type in {SignalType.ENTER_LONG, SignalType.ENTER_SHORT}:
+                    self._strategies[name].on_position_closed(
+                        candle.instrument_token, was_rejected=True
+                    )
+            return Signal(
+                SignalType.HOLD, candle.instrument_token, candle.close, reason="POST_EXIT_COOLDOWN"
+            )
 
         if snap is None:
             for name, s in signals.items():
@@ -417,13 +644,14 @@ class AdaptiveSelectorStrategy(Strategy):
                 round_trip_cost_bps=self._round_trip_cost_bps,
                 available_risk_budget_pct=self._available_risk_budget_pct,
                 open_slots=self._open_slots,
+                has_live_volume=avg_vol > 0,
             )
         )
         self.last_decision = decision
 
         if not decision.should_trade or decision.selected_strategy is None:
             for name, s in signals.items():
-                if s.type is SignalType.ENTER_LONG:
+                if s.type in {SignalType.ENTER_LONG, SignalType.ENTER_SHORT}:
                     self._strategies[name].on_position_closed(
                         candle.instrument_token, was_rejected=True
                     )
@@ -437,15 +665,16 @@ class AdaptiveSelectorStrategy(Strategy):
         chosen = decision.selected_strategy
         chosen_signal = signals[chosen]
         for name, s in signals.items():
-            if name != chosen and s.type is SignalType.ENTER_LONG:
+            if name != chosen and s.type in {SignalType.ENTER_LONG, SignalType.ENTER_SHORT}:
                 self._strategies[name].on_position_closed(
                     candle.instrument_token, was_rejected=True
                 )
 
-        if chosen_signal.type is SignalType.ENTER_LONG:
+        if chosen_signal.type in {SignalType.ENTER_LONG, SignalType.ENTER_SHORT}:
             self._active_strategy = chosen
+            self._active_side = "SHORT" if chosen_signal.type is SignalType.ENTER_SHORT else "LONG"
             return Signal(
-                SignalType.ENTER_LONG,
+                chosen_signal.type,
                 candle.instrument_token,
                 candle.close,
                 reason=f"[{chosen}|{decision.regime.value}] {chosen_signal.reason}",

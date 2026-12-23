@@ -20,8 +20,9 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
-from typing import Literal
+from typing import Any, Literal
 
 from backend.marketdata.models import Candle
 from strategies.base import Signal, SignalType, Strategy
@@ -88,13 +89,40 @@ class RegimeFilteredStrategy(Strategy):
         self._detector = RegimeDetector(lookback, er_threshold)
 
     def reset(self) -> None:
+        self._prepared_keys: set[tuple[str, datetime]] = set()
         self._inner.reset()
         self._detector = RegimeDetector(self._lookback, self._er_threshold)
+
+    def on_historical_candle(self, candle: Candle) -> None:
+        self._detector.update(candle.close)
+        self._inner.on_historical_candle(candle)
+
+    def on_entry_confirmed(self, instrument_token: str | None = None) -> None:
+        self._inner.on_entry_confirmed(instrument_token)
+
+    def sync_position_state(
+        self,
+        instrument_token: str | None = None,
+        *,
+        is_open: bool,
+        traded_today: bool = False,
+    ) -> None:
+        self._inner.sync_position_state(
+            instrument_token, is_open=is_open, traded_today=traded_today
+        )
+
+    def on_session_closed(self, instrument_token: str | None = None) -> None:
+        self._inner.on_session_closed(instrument_token)
 
     def on_position_closed(
         self, instrument_token: str | None = None, *, was_rejected: bool = False
     ) -> None:
         self._inner.on_position_closed(instrument_token, was_rejected=was_rejected)
+
+    def state_snapshot(self, instrument_token: str | None = None) -> dict[str, Any]:
+        snap = self._inner.state_snapshot(instrument_token)
+        snap["regime_filter_mode"] = self._mode
+        return snap
 
     def on_candle(self, candle: Candle) -> Signal:
         regime = self._detector.update(candle.close)

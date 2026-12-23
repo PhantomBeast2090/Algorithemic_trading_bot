@@ -1,36 +1,11 @@
-"""EMA Trend-Following strategy (ADX + slope + directional index gated).
-
-Hypothesis:
-  Raw moving-average crossovers bleed heavily in sideways markets. Requiring
-  trend-strength confirmation (``ADX >= min_adx``), directional dominance
-  (``+DI > -DI``), and positive slow-EMA slope suppresses choppy whipsaws while
-  capturing sustained multi-bar trends.
-
-Mathematical Logic:
-  - Fast & slow EMAs: ``EMA(fast)``, ``EMA(slow)``.
-  - Trend strength & direction: Wilder's ``ADX(adx_period)`` -> ``adx``,
-    ``plus_di``, ``minus_di``.
-  - Slow EMA slope: ``slow_ema[t] > slow_ema[t-1]``.
-
-Entry Rules (Long-Only):
-  1. Warmup complete (``bar_count >= slow`` and ADX is ready).
-  2. ``fast_ema > slow_ema`` and ``plus_di > minus_di`` and ``adx >= min_adx``.
-  3. If ``require_slope``: ``slow_ema > prev_slow_ema``.
-
-Exit Rules:
-  - Signal exit when ``fast_ema < slow_ema`` OR (``minus_di > plus_di`` and ``adx >= min_adx``).
-  - ATR stop-loss & EOD rules managed by the engine.
-
-Position Sizing & Risk Management:
-  - Sized via ``RiskManager``.
-  - ``on_position_closed(was_rejected=False)`` requires ``fast_ema <= slow_ema``
-    before re-entering, preventing bar-after-stop spam.
-"""
+"""EMA Trend-Following strategy (ADX + slope + directional index gated)."""
 
 from __future__ import annotations
 
+from typing import Any
+
 from backend.marketdata.models import Candle
-from strategies.base import Signal, SignalType, Strategy
+from strategies.base import ProcessingMode, Signal, SignalType, Strategy
 from strategies.indicators import ADX, EMA
 
 
@@ -55,13 +30,32 @@ class EmaTrendFollowingStrategy(Strategy):
         self.reset()
 
     def reset(self) -> None:
+        super().reset()
         self._fast = EMA(self._fast_period)
         self._slow = EMA(self._slow_period)
         self._adx = ADX(self._adx_period)
         self._count = 0
         self._prev_slow: float | None = None
+        self._last_fast: float | None = None
+        self._last_adx: float | None = None
         self._in_position = False
         self._await_reset = False
+        self._last_failed = ""
+
+    def on_entry_confirmed(self, instrument_token: str | None = None) -> None:
+        self._in_position = True
+        self._await_reset = False
+
+    def sync_position_state(
+        self,
+        instrument_token: str | None = None,
+        *,
+        is_open: bool,
+        traded_today: bool = False,
+    ) -> None:
+        self._in_position = bool(is_open)
+        if not is_open:
+            self._await_reset = False
 
     def on_position_closed(
         self, instrument_token: str | None = None, *, was_rejected: bool = False
@@ -70,7 +64,13 @@ class EmaTrendFollowingStrategy(Strategy):
         if not was_rejected:
             self._await_reset = True
 
+    def on_historical_candle(self, candle: Candle) -> None:
+        self._process_candle(candle, mode=ProcessingMode.HISTORICAL)
+
     def on_candle(self, candle: Candle) -> Signal:
+        return self._process_candle(candle, mode=ProcessingMode.LIVE)
+
+    def _process_candle(self, candle: Candle, *, mode: ProcessingMode) -> Signal:
         self._count += 1
         fast = self._fast.update(candle.close)
         slow = self._slow.update(candle.close)
@@ -78,10 +78,20 @@ class EmaTrendFollowingStrategy(Strategy):
 
         prev_slow = self._prev_slow
         self._prev_slow = slow
+        self._last_fast = fast
+        self._last_adx = adx_val.adx if adx_val is not None else None
 
-        hold = Signal(SignalType.HOLD, candle.instrument_token, candle.close)
+        def _hold(reason: str) -> Signal:
+            self._last_failed = reason
+            return Signal(SignalType.HOLD, candle.instrument_token, candle.close, reason=reason)
+
         if self._count < self._slow_period or adx_val is None or prev_slow is None:
-            return hold
+            return _hold("INDICATORS_NOT_READY")
+
+        if mode is ProcessingMode.HISTORICAL:
+            self._in_position = False
+            self._await_reset = False
+            return _hold("HISTORICAL_WARMUP")
 
         if fast <= slow:
             self._await_reset = False
@@ -96,6 +106,7 @@ class EmaTrendFollowingStrategy(Strategy):
 
         if not self._in_position and not self._await_reset and bullish_trend:
             self._in_position = True
+            self._last_failed = ""
             return Signal(
                 SignalType.ENTER_LONG,
                 candle.instrument_token,
@@ -108,10 +119,36 @@ class EmaTrendFollowingStrategy(Strategy):
         )
         if self._in_position and bearish_flip:
             self._in_position = False
+            self._last_failed = ""
             return Signal(
                 SignalType.EXIT_LONG,
                 candle.instrument_token,
                 candle.close,
                 reason=f"trend weakened (EMA{self._fast_period}<{self._slow_period} or -DI>+DI)",
             )
-        return hold
+
+        if self._in_position:
+            return _hold("IN_POSITION_HOLDING")
+        if self._await_reset:
+            return _hold("AWAITING_TREND_RESET")
+        return _hold("ENTRY_CONDITIONS_NOT_MET")
+
+    def state_snapshot(self, instrument_token: str | None = None) -> dict[str, Any]:
+        return {
+            "strategy": self.name,
+            "strategy_state": (
+                "IN_POSITION"
+                if self._in_position
+                else "AWAITING_RESET"
+                if self._await_reset
+                else "READY"
+                if (self._count >= self._slow_period and self._last_adx is not None)
+                else "INITIALISING"
+            ),
+            "in_position": self._in_position,
+            "await_reset": self._await_reset,
+            "fast_ema": round(self._last_fast, 4) if self._last_fast is not None else None,
+            "slow_ema": round(self._prev_slow, 4) if self._prev_slow is not None else None,
+            "adx": round(self._last_adx, 2) if self._last_adx is not None else None,
+            "failed_condition": self._last_failed,
+        }

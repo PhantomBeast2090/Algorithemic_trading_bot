@@ -1,38 +1,11 @@
-"""RSI Mean Reversion strategy (macro-trend filtered).
-
-Hypothesis:
-  Short-term oversold pullbacks within a prevailing uptrend (price above a
-  longer-term EMA) tend to snap back toward the short-term mean, whereas buying
-  oversold readings in a downtrend catches falling knives.
-
-Mathematical Logic:
-  - RSI(rsi_period): Wilder's Relative Strength Index over closes.
-  - Trend filter: EMA(trend_ema_period) over closes.
-  - Mean-reversion target: SMA(exit_sma_period) over closes.
-  - Confirmation: optional uptick (close > prev_close or rsi > prev_rsi) avoids
-    entering while downside momentum is still accelerating.
-
-Entry Rules (Long-Only):
-  1. Warmup complete (RSI, trend EMA, and exit SMA are available).
-  2. Not currently in position and not awaiting post-stop reset.
-  3. ``rsi <= oversold`` (oversold pullback).
-  4. ``close >= trend_ema`` (prevailing trend is not bearish).
-  5. If ``require_uptick``: ``close > prev_close`` or ``rsi > prev_rsi``.
-
-Exit Rules:
-  - Signal exit when ``rsi >= exit_rsi`` OR ``close >= exit_sma``.
-  - Protective ATR stop-loss and intraday EOD square-off handled by engine.
-
-Position Sizing & Risk Management:
-  - Sized via ``RiskManager`` (fixed-fractional risk % of equity / ATR stop distance).
-  - ``on_position_closed(was_rejected=False)`` arms ``_await_reset`` until
-    ``rsi > oversold + 5.0`` so a stop-out does not immediately re-enter.
-"""
+"""RSI Mean Reversion strategy (macro-trend filtered)."""
 
 from __future__ import annotations
 
+from typing import Any
+
 from backend.marketdata.models import Candle
-from strategies.base import Signal, SignalType, Strategy
+from strategies.base import ProcessingMode, Signal, SignalType, Strategy
 from strategies.indicators import EMA, RSI, SMA
 
 
@@ -61,14 +34,33 @@ class RsiMeanReversionStrategy(Strategy):
         self.reset()
 
     def reset(self) -> None:
+        super().reset()
         self._rsi = RSI(self._rsi_period)
         self._trend_ema = EMA(self._trend_ema_period)
         self._exit_sma = SMA(self._exit_sma_period)
         self._bar_count = 0
         self._prev_close: float | None = None
         self._prev_rsi: float | None = None
+        self._last_trend_ema: float | None = None
+        self._last_exit_sma: float | None = None
         self._in_position = False
         self._await_reset = False
+        self._last_failed = ""
+
+    def on_entry_confirmed(self, instrument_token: str | None = None) -> None:
+        self._in_position = True
+        self._await_reset = False
+
+    def sync_position_state(
+        self,
+        instrument_token: str | None = None,
+        *,
+        is_open: bool,
+        traded_today: bool = False,
+    ) -> None:
+        self._in_position = bool(is_open)
+        if not is_open:
+            self._await_reset = False
 
     def on_position_closed(
         self, instrument_token: str | None = None, *, was_rejected: bool = False
@@ -77,7 +69,13 @@ class RsiMeanReversionStrategy(Strategy):
         if not was_rejected:
             self._await_reset = True
 
+    def on_historical_candle(self, candle: Candle) -> None:
+        self._process_candle(candle, mode=ProcessingMode.HISTORICAL)
+
     def on_candle(self, candle: Candle) -> Signal:
+        return self._process_candle(candle, mode=ProcessingMode.LIVE)
+
+    def _process_candle(self, candle: Candle, *, mode: ProcessingMode) -> Signal:
         self._bar_count += 1
         rsi = self._rsi.update(candle.close)
         trend_ema = self._trend_ema.update(candle.close)
@@ -88,8 +86,13 @@ class RsiMeanReversionStrategy(Strategy):
         self._prev_close = candle.close
         if rsi is not None:
             self._prev_rsi = rsi
+        self._last_trend_ema = trend_ema
+        self._last_exit_sma = exit_sma
 
-        hold = Signal(SignalType.HOLD, candle.instrument_token, candle.close)
+        def _hold(reason: str) -> Signal:
+            self._last_failed = reason
+            return Signal(SignalType.HOLD, candle.instrument_token, candle.close, reason=reason)
+
         if (
             rsi is None
             or exit_sma is None
@@ -97,7 +100,12 @@ class RsiMeanReversionStrategy(Strategy):
             or prev_close is None
             or prev_rsi is None
         ):
-            return hold
+            return _hold("INDICATORS_NOT_READY")
+
+        if mode is ProcessingMode.HISTORICAL:
+            self._in_position = False
+            self._await_reset = False
+            return _hold("HISTORICAL_WARMUP")
 
         if rsi > self._oversold + 5.0:
             self._await_reset = False
@@ -120,6 +128,7 @@ class RsiMeanReversionStrategy(Strategy):
             and candle.close >= trend_ema
         ):
             self._in_position = True
+            self._last_failed = ""
             return Signal(
                 SignalType.ENTER_LONG,
                 candle.instrument_token,
@@ -129,10 +138,40 @@ class RsiMeanReversionStrategy(Strategy):
 
         if self._in_position and (rsi >= self._exit_rsi or candle.close >= exit_sma):
             self._in_position = False
+            self._last_failed = ""
             return Signal(
                 SignalType.EXIT_LONG,
                 candle.instrument_token,
                 candle.close,
                 reason=f"reverted (RSI {rsi:.1f}, close {candle.close:.2f})",
             )
-        return hold
+
+        if self._in_position:
+            return _hold("IN_POSITION_HOLDING")
+        if self._await_reset:
+            return _hold("AWAITING_RSI_RESET")
+        return _hold("ENTRY_CONDITIONS_NOT_MET")
+
+    def state_snapshot(self, instrument_token: str | None = None) -> dict[str, Any]:
+        return {
+            "strategy": self.name,
+            "strategy_state": (
+                "IN_POSITION"
+                if self._in_position
+                else "AWAITING_RESET"
+                if self._await_reset
+                else "READY"
+                if (self._bar_count >= self._trend_ema_period and self._prev_rsi is not None)
+                else "INITIALISING"
+            ),
+            "in_position": self._in_position,
+            "await_reset": self._await_reset,
+            "rsi": round(self._prev_rsi, 2) if self._prev_rsi is not None else None,
+            "trend_ema": (
+                round(self._last_trend_ema, 4) if self._last_trend_ema is not None else None
+            ),
+            "exit_sma": (
+                round(self._last_exit_sma, 4) if self._last_exit_sma is not None else None
+            ),
+            "failed_condition": self._last_failed,
+        }
