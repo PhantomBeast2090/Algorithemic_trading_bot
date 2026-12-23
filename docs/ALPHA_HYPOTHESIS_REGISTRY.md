@@ -1,0 +1,24 @@
+# Phase 3.7 Alpha Hypothesis Registry
+
+**Dataset:** `6f1a5cb787887fc0` (`<= 2025-06-30`, Holdout Locked Out) | **Report Hash:** `d0341f08791a2d65`  
+**Registry Summary:** `PROMISING = 0` | `INCONCLUSIVE = 2` | `REJECTED = 15` | `REQUIRES_MORE_DATA = 0`
+
+| Hypothesis ID | Category | Primary H | Data Req | Expected Dir | `TRAIN` IC (`nw_t`) | `VAL` IC (`nw_t`, `BH_q`) | `VAL` Net Ex vs EQW | Status | Formal Evidence Decision Rationale |
+|---|---|---|---|---|---:|---:|---:|---|---|
+| `H01_CS_MOM_12_1` | A: CS Mom | `20d` | `>=253d C` | `+` | `+0.0239` (`+0.87`) | `+0.0182` (`+0.65`, `0.722`) | `-1.84%` | `REJECTED` | Low cost (`2.09%/y`) and beats `B01`, but fails `t`/BH-FDR & crashes in `VAL_LATE` (`-0.0798, t=-1.80`). |
+| `H02_CS_MOM_6_1_FIP` | A: FIP Mom | `20d` | `>=127d C` | `+` | `-0.0005` (`-0.02`) | `-0.0047` (`-0.18`, `0.912`) | `-31.41%` | `REJECTED` | No predictive rank information in either `TRAIN` or `VALIDATION`. |
+| `H03_RESID_MOM_CAPM_SEC` | B: Residual* | `20d` | `>=127d C, Mkt, SecLOO` | `+` | **`+0.0286` (`+3.28`)** | `+0.0071` (`+0.54`, `0.722`) | `-15.89%` | `INCONCLUSIVE` | `TRAIN q=0.0174` & `SecNeut` strong (`+0.0362` Train, `+0.0396` `VAL_LATE`), `5d VAL=+0.0265 (t=+3.18)`; OLS intercept identity collapsed `H03` into 10d residual reversal (`6.17%/y` cost) & `VAL_EARLY` went flat (`+0.0019`). |
+| `H04_ST_REVERSAL_5D` | C: 5d Reversal | `5d` | `>=25d OHLCV, >=20Cr` | `+` | `+0.0157` (`+1.81`) | **`+0.0350` (`+3.46`, `0.009`)** | **`-93.32%`** | `REJECTED` | Strongest statistical signal (`BH q=0.0091`, `100%` positive sectors in 7.5Y, `Gross +141.05%`), but `81.2%` 5d turnover incurs `25.17%/yr` CNC fee drag -> economically untradeable in CNC delivery. |
+| `H05_SECTOR_ROTATION` | D: Sector Rot | `20d` | `>=64d SecLOO` | `+` | `-0.0014` (`-0.08`) | `+0.0002` (`+0.01`, `0.992`) | `-7.45%` | `REJECTED` | Near-zero aggregate IC in both splits; cyclical `BEAR` reversals (`-0.0545`) erase `BULL` gains (`+0.0335`). |
+| `H06_VOL_COMPRESSION_BREAK` | E: Vol Squeeze | `10d` | `>=64d OHLC` | `+` | `+0.0193` (`+1.81`) | `-0.0227` (`-1.83`, `0.512`) | `-56.85%` | `REJECTED` | Sign flips completely out-of-sample (`+0.0193 -> -0.0227`, `VAL SecNeut -0.0231 t=-2.58`) with `11.44%/y` cost drag. |
+| `H07_REL_VOL_PARTICIPATION` | F: Rel Vol | `10d` | `>=64d OHLCV` | `+` | `-0.0102` (`-1.49`) | `+0.0141` (`+1.69`, `0.512`) | `-78.48%` | `INCONCLUSIVE` | Orthogonal (`|rho|<=0.05`), strong in `VAL_EARLY` (`+0.0243`), negative in `TRAIN` and `VAL_LATE` (`-0.0066`), `12.14%/y` cost drag. |
+| `H08_BREADTH_DIVERGENCE` | G: Breadth | `20d` | `Universe >SMA50 + RS` | `+` | `-0.0368` (`-1.92`) | `-0.0254` (`-1.31`, `0.549`) | `-52.29%` | `REJECTED` | Negative across both splits (`7.5Y IC=-0.0323 t=-2.34`); collinear (`0.768`) with `B03_BREAKOUT`. |
+| `H09_UPTREND_DISLOCATION_MR` | H: Uptrend MR | `10d` | `>=200d OHLC` | `+` | `+0.0144` (`+1.07`) | `-0.0132` (`-1.00`, `0.722`) | `-63.96%` | `REJECTED` | Negative out-of-sample IC (`VAL 30d=-0.0514 t=-2.61`), `0.884` collinear with `B04`, `9.15%/y` cost drag. |
+| `H10_TREND_PERSIST_EXHAUST` | I: Persist-Exh | `20d` | `>=64d OHLC` | `+` | `-0.0020` (`-0.10`) | `-0.0267` (`-1.48`, `0.549`) | `-30.54%` | `REJECTED` | Fails both splits; penalized high-momentum leaders (`0.652` corr with `B01`). |
+| `H11_INTERACT_REGIME_RESID_VOL` | J: Regime Int | `20d` | `Regime, H03, H05, Vol` | `+` | `+0.0094` (`+0.54`) | `-0.0130` (`-0.72`, `0.722`) | `-14.31%` | `REJECTED` | Regime switching degraded `VAL_EARLY` (`-0.0257`) and failed net EQW (`-14.31%`). |
+| `H12_LOW_VOL_QUALITY_TILT` | J: Low-Vol | `30d` | `>=64d C` | `+` | `-0.0027` (`-0.09`) | `-0.0458` (`-1.30`, `0.549`) | `-35.41%` | `REJECTED` | Fails rank alpha during `2022–2024` cyclic rally (`-0.0810`), despite top 7.5Y Long-Only Sharpe (`1.02`) & MktNeut (`t=+3.28`). |
+| `B01_P3_MOMENTUM_CONT` | P3 Baseline | `20d` | `>=200d C` | `+` | `-0.0190` (`-0.77`) | `-0.0241` (`-0.81`, `0.722`) | `-12.78%` | `REJECTED` | Contrarian-negative across all 4 horizons (`TRAIN` & `VAL`); crashes in `STRESS` (`-0.1163`). |
+| `B02_P3_REL_STRENGTH` | P3 Baseline | `20d` | `>=64d C` | `+` | `-0.0376` (`-1.97`) | `-0.0093` (`-0.34`, `0.833`) | `-10.22%` | `REJECTED` | Negative `7.5Y` SecNeut IC (`-0.0324, t=-2.75`); `0.784` redundant with `B01`. |
+| `B03_P3_BREAKOUT` | P3 Baseline | `20d` | `>=50d OHLCV` | `+` | **`-0.0398` (`-2.66`)** | `-0.0141` (`-0.78`, `0.722`) | `-54.75%` | `REJECTED` | Significantly wrong-signed in `TRAIN` (`q=0.066`) and `7.5Y` (`t=-2.56`). |
+| `B04_P3_MEAN_REVERSION` | P3 Baseline | `10d` | `>=200d OHLC` | `+` | `+0.0103` (`+0.73`) | `-0.0126` (`-0.92`, `0.722`) | `-58.90%` | `REJECTED` | Overturned in `VAL`; `8.62%/y` CNC cost drag. |
+| `B05_P3_VOL_ADJ_TREND` | P3 Baseline | `20d` | `>=64d OHLC` | `+` | `-0.0239` (`-1.20`) | `-0.0144` (`-0.53`, `0.722`) | `-11.38%` | `REJECTED` | Negative in both splits; `0.861` collinear duplicate of `B01`. |
