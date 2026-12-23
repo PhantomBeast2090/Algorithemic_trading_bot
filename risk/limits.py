@@ -55,6 +55,8 @@ class RiskLimits:
     max_data_age_seconds: float = 0.0  # 0.0 disables stale-quote protection
     max_risk_per_trade_amount: float = 0.0  # 0.0 disables hard rupee risk cap
     max_risk_per_trade_pct_hard: float = 5.0  # absolute hard % ceiling per trade
+    max_orders_per_minute: int = 0  # 0 disables per-minute order rate limit
+    max_correlation_cluster_exposure_pct: float = 100.0  # 100 disables cluster cap
 
 
 @dataclass(slots=True)
@@ -113,11 +115,23 @@ class RiskLimitChecker:
         state.halted = True
         state.halt_reason = reason
 
-    def can_open(self, state: RiskState, now: datetime | None = None) -> bool:
+    def can_open(
+        self,
+        state: RiskState,
+        now: datetime | None = None,
+        *,
+        unrealized_pnl: float = 0.0,
+        estimated_exit_costs: float = 0.0,
+    ) -> bool:
         """Return True if a new position may be opened right now."""
         self._maybe_roll_session(state, now)
         self._maybe_end_cooldown(state, now)
-        self._evaluate(state, now)
+        self._evaluate(
+            state,
+            now,
+            unrealized_pnl=unrealized_pnl,
+            estimated_exit_costs=estimated_exit_costs,
+        )
         if state.halted:
             return False
         if state.open_positions >= self._limits.max_open_positions:
@@ -163,21 +177,32 @@ class RiskLimitChecker:
             state.consecutive_losses = 0
             state.cooldown_until = None
 
-    def _evaluate(self, state: RiskState, now: datetime | None = None) -> None:
-        # Daily loss limit (percentage of session-start equity). Resets on new day.
+    def _evaluate(
+        self,
+        state: RiskState,
+        now: datetime | None = None,
+        *,
+        unrealized_pnl: float = 0.0,
+        estimated_exit_costs: float = 0.0,
+    ) -> None:
+        # Daily loss limit (realized + unrealized - est exit costs). Resets on new day.
         denom = (
             state.daily_starting_equity
             if state.daily_starting_equity > 0
             else state.starting_equity
         )
-        daily_loss_pct = (-state.daily_realized_pnl / denom * 100.0) if denom > 0 else 0.0
+        effective_daily_pnl = (
+            state.daily_realized_pnl + unrealized_pnl - max(0.0, estimated_exit_costs)
+        )
+        daily_loss_pct = (-effective_daily_pnl / denom * 100.0) if denom > 0 else 0.0
         if daily_loss_pct >= self._limits.max_daily_loss_pct:
             state.halted = True
             state.halt_reason = HaltReason.DAILY_LOSS
             return
-        # Max drawdown from peak. Hard halt across sessions.
+        # Max drawdown from peak (including unrealized losses). Hard halt across sessions.
+        effective_equity = state.equity + unrealized_pnl - max(0.0, estimated_exit_costs)
         if state.peak_equity > 0:
-            dd_pct = (state.peak_equity - state.equity) / state.peak_equity * 100.0
+            dd_pct = (state.peak_equity - effective_equity) / state.peak_equity * 100.0
             if dd_pct >= self._limits.max_drawdown_pct:
                 state.halted = True
                 state.halt_reason = HaltReason.MAX_DRAWDOWN

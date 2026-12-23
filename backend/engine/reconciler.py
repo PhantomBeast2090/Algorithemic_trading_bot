@@ -13,6 +13,7 @@ with corrupted state.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -119,20 +120,40 @@ class PositionReconciler:
         order_manager: OrderManager,
         marks: dict[str, float] | None = None,
         *,
+        token_normalizer: Callable[[str], str] | None = None,
         now: datetime | None = None,
     ) -> BrokerReconciliationReport:
         """Compare internal Portfolio positions against OrderManager filled ledger."""
         ts = now or datetime.now(UTC)
+        norm = token_normalizer or (lambda tok: tok)
         acc = portfolio.reconcile(marks)
-        ledger = order_manager.net_filled_positions()
+
+        norm_port: dict[str, tuple[int, float]] = {}
+        for token, pos in portfolio.positions.items():
+            key = norm(token)
+            prev_q, prev_px = norm_port.get(key, (0, 0.0))
+            signed_q = -pos.quantity if pos.is_short else pos.quantity
+            tot_q = prev_q + signed_q
+            abs_tot = abs(prev_q) + pos.quantity
+            avg_px = (
+                ((prev_px * abs(prev_q)) + (pos.entry_price * pos.quantity)) / abs_tot
+                if (tot_q != 0 and abs_tot > 0)
+                else 0.0
+            )
+            norm_port[key] = (tot_q, avg_px)
+
+        raw_ledger = order_manager.net_filled_positions()
+        ledger: dict[str, int] = {}
+        for token, qty in raw_ledger.items():
+            key = norm(token)
+            ledger[key] = ledger.get(key, 0) + qty
+
         discrepancies: list[PositionDiscrepancy] = []
 
-        all_tokens = sorted(set(portfolio.positions) | set(ledger))
+        all_tokens = sorted(set(norm_port) | set(ledger))
         for token in all_tokens:
-            pos = portfolio.positions.get(token)
-            int_qty = pos.quantity if pos is not None else 0
+            int_qty, avg_px = norm_port.get(token, (0, 0.0))
             ext_qty = ledger.get(token, 0)
-            avg_px = pos.entry_price if pos is not None else 0.0
             if int_qty != ext_qty:
                 kind = (
                     "missing_in_ledger"
@@ -193,21 +214,24 @@ class PositionReconciler:
         marks: dict[str, float] | None = None,
         *,
         order_manager: OrderManager | None = None,
+        token_normalizer: Callable[[str], str] | None = None,
         now: datetime | None = None,
     ) -> BrokerReconciliationReport:
         """Compare internal Portfolio against ``broker.get_positions()`` (and orders)."""
         ts = now or datetime.now(UTC)
+        norm = token_normalizer or (lambda tok: tok)
         acc = portfolio.reconcile(marks)
+        norm_port = {norm(tok): pos for tok, pos in portfolio.positions.items()}
         broker_positions = {
-            p.instrument_token: p for p in broker.get_positions() if p.quantity != 0
+            norm(p.instrument_token): p for p in broker.get_positions() if p.quantity != 0
         }
         discrepancies: list[PositionDiscrepancy] = []
 
-        all_tokens = sorted(set(portfolio.positions) | set(broker_positions))
+        all_tokens = sorted(set(norm_port) | set(broker_positions))
         for token in all_tokens:
-            pos = portfolio.positions.get(token)
+            pos = norm_port.get(token)
             bp = broker_positions.get(token)
-            int_qty = pos.quantity if pos is not None else 0
+            int_qty = (-pos.quantity if pos.is_short else pos.quantity) if pos is not None else 0
             ext_qty = bp.quantity if bp is not None else 0
             int_px = pos.entry_price if pos is not None else 0.0
             ext_px = bp.average_price if bp is not None else 0.0

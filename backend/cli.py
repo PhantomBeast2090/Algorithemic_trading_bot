@@ -51,76 +51,76 @@ _ATR_PERIOD_BY_PROFILE = {
 _WATCHLISTS: dict[str, dict[str, str]] = {
     # Volatile small/mid caps that move enough intraday for scalping strategies.
     "smallcap-volatile": {
-        "PTC": "NSE_EQ|INE877F01012",          # PTC India Ltd
-        "MSTCLTD": "NSE_EQ|INE255X01014",      # MSTC Ltd
-        "JAGRAN": "NSE_EQ|INE199G01027",       # Jagran Prakashan Ltd
-        "BLIL": "NSE_EQ|INE525F01025",         # Balmer Lawrie Investments Ltd
-        "BALMLAWRIE": "NSE_EQ|INE164A01016",   # Balmer Lawrie & Co Ltd
-        "SUZLON": "NSE_EQ|INE040H01021",       # Suzlon Energy Ltd
-        "RVNL": "NSE_EQ|INE415G01027",         # Rail Vikas Nigam Ltd
-        "HUDCO": "NSE_EQ|INE031A01017",        # Housing & Urban Dev Corp
-        "NBCC": "NSE_EQ|INE095N01031",         # NBCC (India) Ltd
-        "IEX": "NSE_EQ|INE022Q01020",          # Indian Energy Exchange
-        "TRIDENT": "NSE_EQ|INE064C01022",      # Trident Ltd
-        "SJVN": "NSE_EQ|INE002L01015",         # SJVN Ltd
+        "PTC": "NSE_EQ|INE877F01012",  # PTC India Ltd
+        "MSTCLTD": "NSE_EQ|INE255X01014",  # MSTC Ltd
+        "JAGRAN": "NSE_EQ|INE199G01027",  # Jagran Prakashan Ltd
+        "BLIL": "NSE_EQ|INE525F01025",  # Balmer Lawrie Investments Ltd
+        "BALMLAWRIE": "NSE_EQ|INE164A01016",  # Balmer Lawrie & Co Ltd
+        "SUZLON": "NSE_EQ|INE040H01021",  # Suzlon Energy Ltd
+        "RVNL": "NSE_EQ|INE415G01027",  # Rail Vikas Nigam Ltd
+        "HUDCO": "NSE_EQ|INE031A01017",  # Housing & Urban Dev Corp
+        "NBCC": "NSE_EQ|INE095N01031",  # NBCC (India) Ltd
+        "IEX": "NSE_EQ|INE022Q01020",  # Indian Energy Exchange
+        "TRIDENT": "NSE_EQ|INE064C01022",  # Trident Ltd
+        "SJVN": "NSE_EQ|INE002L01015",  # SJVN Ltd
     },
     # Liquid large caps (Reliance + Tata group).
     "largecap": {
-        "RELIANCE": "NSE_EQ|INE002A01018",     # Reliance Industries
-        "TMCV": "NSE_EQ|INE1TAE01010",         # Tata Motors (CV)
-        "TMPV": "NSE_EQ|INE155A01022",         # Tata Motors Passenger Vehicles
-        "TATASTEEL": "NSE_EQ|INE081A01020",    # Tata Steel
-        "TATAPOWER": "NSE_EQ|INE245A01021",    # Tata Power
+        "RELIANCE": "NSE_EQ|INE002A01018",  # Reliance Industries
+        "TMCV": "NSE_EQ|INE1TAE01010",  # Tata Motors (CV)
+        "TMPV": "NSE_EQ|INE155A01022",  # Tata Motors Passenger Vehicles
+        "TATASTEEL": "NSE_EQ|INE081A01020",  # Tata Steel
+        "TATAPOWER": "NSE_EQ|INE245A01021",  # Tata Power
     },
     # PSU / energy / infra: high-volume state-owned movers.
     "psu-energy": {
-        "NTPC": "NSE_EQ|INE733E01010",         # NTPC Ltd
-        "POWERGRID": "NSE_EQ|INE752E01010",    # Power Grid Corp
-        "ONGC": "NSE_EQ|INE213A01029",         # Oil & Natural Gas Corp
-        "COALINDIA": "NSE_EQ|INE522F01014",    # Coal India Ltd
-        "IOC": "NSE_EQ|INE242A01010",          # Indian Oil Corp
-        "GAIL": "NSE_EQ|INE129A01019",         # GAIL (India) Ltd
-        "BEL": "NSE_EQ|INE263A01024",          # Bharat Electronics
-        "BHEL": "NSE_EQ|INE257A01026",         # Bharat Heavy Electricals
-        "SAIL": "NSE_EQ|INE114A01011",         # Steel Authority of India
-        "NHPC": "NSE_EQ|INE848E01016",         # NHPC Ltd
-        "IRFC": "NSE_EQ|INE053F01010",         # Indian Railway Finance Corp
-        "IREDA": "NSE_EQ|INE202E01016",        # Indian Renewable Energy Dev
+        "NTPC": "NSE_EQ|INE733E01010",  # NTPC Ltd
+        "POWERGRID": "NSE_EQ|INE752E01010",  # Power Grid Corp
+        "ONGC": "NSE_EQ|INE213A01029",  # Oil & Natural Gas Corp
+        "COALINDIA": "NSE_EQ|INE522F01014",  # Coal India Ltd
+        "IOC": "NSE_EQ|INE242A01010",  # Indian Oil Corp
+        "GAIL": "NSE_EQ|INE129A01019",  # GAIL (India) Ltd
+        "BEL": "NSE_EQ|INE263A01024",  # Bharat Electronics
+        "BHEL": "NSE_EQ|INE257A01026",  # Bharat Heavy Electricals
+        "SAIL": "NSE_EQ|INE114A01011",  # Steel Authority of India
+        "NHPC": "NSE_EQ|INE848E01016",  # NHPC Ltd
+        "IRFC": "NSE_EQ|INE053F01010",  # Indian Railway Finance Corp
+        "IREDA": "NSE_EQ|INE202E01016",  # Indian Renewable Energy Dev
     },
     # Banks: liquid, trend cleanly intraday.
     "banks": {
-        "SBIN": "NSE_EQ|INE062A01020",         # State Bank of India
-        "HDFCBANK": "NSE_EQ|INE040A01034",     # HDFC Bank
-        "ICICIBANK": "NSE_EQ|INE090A01021",    # ICICI Bank
-        "AXISBANK": "NSE_EQ|INE238A01034",     # Axis Bank
-        "KOTAKBANK": "NSE_EQ|INE237A01028",    # Kotak Mahindra Bank
-        "PNB": "NSE_EQ|INE160A01022",          # Punjab National Bank
-        "BANKBARODA": "NSE_EQ|INE028A01039",   # Bank of Baroda
-        "CANBK": "NSE_EQ|INE476A01022",        # Canara Bank
-        "IDFCFIRSTB": "NSE_EQ|INE092T01019",   # IDFC First Bank
-        "FEDERALBNK": "NSE_EQ|INE171A01029",   # Federal Bank
-        "YESBANK": "NSE_EQ|INE528G01035",      # Yes Bank
+        "SBIN": "NSE_EQ|INE062A01020",  # State Bank of India
+        "HDFCBANK": "NSE_EQ|INE040A01034",  # HDFC Bank
+        "ICICIBANK": "NSE_EQ|INE090A01021",  # ICICI Bank
+        "AXISBANK": "NSE_EQ|INE238A01034",  # Axis Bank
+        "KOTAKBANK": "NSE_EQ|INE237A01036",  # Kotak Mahindra Bank (updated ISIN)
+        "PNB": "NSE_EQ|INE160A01022",  # Punjab National Bank
+        "BANKBARODA": "NSE_EQ|INE028A01039",  # Bank of Baroda
+        "CANBK": "NSE_EQ|INE476A01022",  # Canara Bank
+        "IDFCFIRSTB": "NSE_EQ|INE092T01019",  # IDFC First Bank
+        "FEDERALBNK": "NSE_EQ|INE171A01029",  # Federal Bank
+        "YESBANK": "NSE_EQ|INE528G01035",  # Yes Bank
     },
     # IT services majors.
     "it": {
-        "INFY": "NSE_EQ|INE009A01021",         # Infosys
-        "TCS": "NSE_EQ|INE467B01029",          # Tata Consultancy Services
-        "WIPRO": "NSE_EQ|INE075A01022",        # Wipro
-        "HCLTECH": "NSE_EQ|INE860A01027",      # HCL Technologies
-        "TECHM": "NSE_EQ|INE669C01036",        # Tech Mahindra
+        "INFY": "NSE_EQ|INE009A01021",  # Infosys
+        "TCS": "NSE_EQ|INE467B01029",  # Tata Consultancy Services
+        "WIPRO": "NSE_EQ|INE075A01022",  # Wipro
+        "HCLTECH": "NSE_EQ|INE860A01027",  # HCL Technologies
+        "TECHM": "NSE_EQ|INE669C01036",  # Tech Mahindra
     },
     # High-beta / news-driven names that move hard intraday.
     "highbeta": {
-        "ETERNAL": "NSE_EQ|INE758T01015",      # Eternal (Zomato)
-        "PAYTM": "NSE_EQ|INE982J01020",        # One97 Communications
-        "IDEA": "NSE_EQ|INE669E01016",         # Vodafone Idea
-        "JIOFIN": "NSE_EQ|INE758E01017",       # Jio Financial Services
-        "ITC": "NSE_EQ|INE154A01025",          # ITC Ltd
-        "HINDALCO": "NSE_EQ|INE038A01020",     # Hindalco Industries
-        "VEDL": "NSE_EQ|INE205A01025",         # Vedanta Ltd
-        "DLF": "NSE_EQ|INE271C01023",          # DLF Ltd
-        "ADANIENT": "NSE_EQ|INE423A01024",     # Adani Enterprises
-        "ADANIPORTS": "NSE_EQ|INE742F01042",   # Adani Ports & SEZ
+        "ETERNAL": "NSE_EQ|INE758T01015",  # Eternal (Zomato)
+        "PAYTM": "NSE_EQ|INE982J01020",  # One97 Communications
+        "IDEA": "NSE_EQ|INE669E01016",  # Vodafone Idea
+        "JIOFIN": "NSE_EQ|INE758E01017",  # Jio Financial Services
+        "ITC": "NSE_EQ|INE154A01025",  # ITC Ltd
+        "HINDALCO": "NSE_EQ|INE038A01020",  # Hindalco Industries
+        "VEDL": "NSE_EQ|INE205A01025",  # Vedanta Ltd
+        "DLF": "NSE_EQ|INE271C01023",  # DLF Ltd
+        "ADANIENT": "NSE_EQ|INE423A01024",  # Adani Enterprises
+        "ADANIPORTS": "NSE_EQ|INE742F01042",  # Adani Ports & SEZ
     },
 }
 # Everything combined: all sector lists merged (duplicates collapse by token).
@@ -224,10 +224,7 @@ def _format_live_event(
             f"equity={_fmt_money(data.get('equity'))} open={data.get('open_positions')}"
         )
     if event == "warmup":
-        return (
-            f"WARMUP {token} candles={data.get('candles')} "
-            f"ATR={_fmt_price(data.get('atr'))}"
-        )
+        return f"WARMUP {token} candles={data.get('candles')} ATR={_fmt_price(data.get('atr'))}"
     if event == "tick":
         if not show_ticks:
             return None
@@ -484,8 +481,10 @@ def backtest_multi(
     typer.echo(result.combined.as_text())
     typer.echo("")
     for sym, report in result.per_symbol.items():
-        typer.echo(f"-- {sym}: return {report.total_return_pct:.2f}% "
-                   f"trades {report.num_trades} PF {report.profit_factor:.2f}")
+        typer.echo(
+            f"-- {sym}: return {report.total_return_pct:.2f}% "
+            f"trades {report.num_trades} PF {report.profit_factor:.2f}"
+        )
 
 
 @app.command()
@@ -656,9 +655,7 @@ def validate(
         total_bars=len(aligned_ts),
         bars_in_market=round(bars_in_market_total / len(per_symbol)),
     )
-    mc = monte_carlo(
-        all_pnls, initial_combined, n_sims=sims, dd_threshold_pct=dd_threshold
-    )
+    mc = monte_carlo(all_pnls, initial_combined, n_sims=sims, dd_threshold_pct=dd_threshold)
     avg_wf_profitable = sum(wf_profitable) / len(wf_profitable) if wf_profitable else 0.0
     avg_wf_consistency = sum(wf_consistency) / len(wf_consistency) if wf_consistency else 0.0
 
@@ -1007,8 +1004,7 @@ def backtest_portfolio(
         "--strategy",
         "-s",
         help=(
-            "Portfolio strategy: vol_scaled_momentum, portfolio_breakout, "
-            "regime_adaptive_portfolio"
+            "Portfolio strategy: vol_scaled_momentum, portfolio_breakout, regime_adaptive_portfolio"
         ),
     ),
     profile: str = typer.Option("balanced", help="conservative, balanced, or aggressive"),
@@ -1198,6 +1194,600 @@ def portfolio_plan(
     typer.echo(plan.as_text())
 
 
+@app.command(name="portfolio-live")
+def portfolio_live(
+    strategy: str = typer.Option(
+        "regime_adaptive_portfolio",
+        "--strategy",
+        "-s",
+        help=(
+            "Portfolio strategy: regime_adaptive_portfolio, vol_scaled_momentum, portfolio_breakout"
+        ),
+    ),
+    profile: str = typer.Option("balanced", help="conservative, balanced, or aggressive"),
+    universe: str = typer.Option("nifty50", help="Universe preset (nifty50, nifty75)"),
+    capital: float | None = typer.Option(None, help="Starting capital in INR"),
+    poll_seconds: float = typer.Option(60.0, help="Live MTM polling interval in seconds"),
+    duration: float | None = typer.Option(
+        None, help="Optional monitor duration in seconds (runs until 15:30 IST if omitted)"
+    ),
+    until_close: bool = typer.Option(
+        True,
+        "--until-close/--no-until-close",
+        help="Stop monitoring cleanly after 15:30 IST while holding CNC positions",
+    ),
+    rebalance: bool = typer.Option(
+        True,
+        "--rebalance/--no-rebalance",
+        help="Submit risk-checked CNC rebalance orders before live monitoring",
+    ),
+    reset: bool = typer.Option(
+        False,
+        help="Clear ONLY .state/portfolio_state.json and portfolio_order_journal.json",
+    ),
+) -> None:
+    """Execute CNC portfolio rebalance in Upstox Sandbox and monitor live intraday MTM."""
+    from datetime import UTC
+    from pathlib import Path
+
+    from backend.engine.portfolio import Portfolio
+    from backend.engine.portfolio_runner import (
+        DEFAULT_PORTFOLIO_JOURNAL_PATH,
+        DEFAULT_PORTFOLIO_META_PATH,
+        DEFAULT_PORTFOLIO_STATE_PATH,
+        PortfolioMetadataStore,
+        compute_effective_eval_bar_index,
+        execute_rebalance_plan,
+        fetch_validated_live_quotes,
+        monitor_portfolio_session,
+    )
+    from backend.engine.rebalance_planner import PortfolioRebalancePlanner
+    from backend.engine.reconciler import PositionReconciler
+    from backend.engine.state_store import StateStore
+    from backtesting.costs import CostModel
+    from backtesting.portfolio_engine import _align_multi_asset_bars
+    from backtesting.session import IST
+    from broker.upstox.client import UpstoxClient
+    from database.store import SQLiteKnowledgeStore
+    from risk.kill_switch import DEFAULT_KILL_SWITCH_PATH, KillSwitch
+    from risk.limits import RiskLimits
+    from risk.manager import RiskManager
+    from strategies.portfolio import (
+        DEFAULT_BENCHMARK,
+        DEFAULT_SAFE_HAVEN,
+        NSE_SYMBOL_TO_SECTOR,
+        PortfolioContext,
+        PortfolioPosition,
+        create_portfolio_strategy,
+        get_universe_metadata,
+    )
+    from strategies.portfolio.base import classify_macro_allocation
+
+    profile = _normalize_profile(profile)
+    settings = get_settings()
+    configure_logging(settings.log_level)
+    init_cap = float(capital or max(100_000.0, settings.initial_capital))
+
+    if settings.upstox.sandbox:
+        if not settings.upstox.sandbox_access_token.strip():
+            typer.echo("UPSTOX_SANDBOX_ACCESS_TOKEN is not set. Add a valid sandbox token in .env.")
+            raise typer.Exit(code=1)
+    else:
+        from risk.readiness import LiveApprovalManager
+
+        approved, reason = LiveApprovalManager().verify_live_deployment(
+            strategy_name=strategy,
+            capital_inr=init_cap,
+        )
+        if not approved:
+            typer.echo(f"LIVE CAPITAL BLOCKED: {reason}")
+            raise typer.Exit(code=1)
+        typer.echo(f"Live-capital human approval verified: {reason}")
+
+    meta_store = PortfolioMetadataStore(DEFAULT_PORTFOLIO_META_PATH)
+    if reset:
+        StateStore(DEFAULT_PORTFOLIO_STATE_PATH).clear()
+        DEFAULT_PORTFOLIO_JOURNAL_PATH.unlink(missing_ok=True)
+        meta_store.clear()
+        typer.echo(
+            "Cleared portfolio state, metadata & order journal; starting fresh CNC portfolio."
+        )
+
+    store = StateStore(DEFAULT_PORTFOLIO_STATE_PATH)
+    loaded = store.load()
+    portfolio = loaded if loaded is not None else Portfolio.new(init_cap)
+    restored_meta = meta_store.load()
+    if loaded is not None:
+        typer.echo(
+            f"Restored CNC portfolio: cash=Rs {portfolio.cash:,.2f}, "
+            f"open_positions={len(portfolio.positions)}, realized=Rs {portfolio.realized_pnl:+,.2f}"
+        )
+
+    u_meta = get_universe_metadata(universe)
+    typer.echo(
+        f"Loading 2y daily history for {universe} "
+        f"({u_meta.actual_count}/{u_meta.nominal_index_count}) + live quotes "
+        f"(strategy={strategy}, profile={profile}, sandbox={settings.upstox.sandbox})..."
+    )
+    by_sym, bench_c, haven_c = _load_portfolio_data(
+        universe=universe,
+        years=2,
+        safe_haven=DEFAULT_SAFE_HAVEN,
+        benchmark=DEFAULT_BENCHMARK,
+    )
+    timestamps, eq_syms, opens, highs, lows, closes, volumes, b_closes, h_closes, _ = (
+        _align_multi_asset_bars(
+            by_sym,
+            benchmark_candles=bench_c,
+            safe_haven_symbol=DEFAULT_SAFE_HAVEN,
+            safe_haven_candles=haven_c,
+            sanitize_splits=True,
+        )
+    )
+    if not timestamps:
+        typer.echo("Failed to align multi-asset daily candles.")
+        raise typer.Exit(code=1)
+
+    now_utc = datetime.now(UTC)
+    today_ist = now_utc.astimezone(IST).date()
+    max_quote_age = (
+        float(settings.risk.max_data_age_seconds)
+        if settings.risk.max_data_age_seconds > 0
+        else 60.0
+    )
+    broker = UpstoxClient(settings.upstox)
+    try:
+        quote_batch = fetch_validated_live_quotes(
+            list(closes),
+            broker=broker,
+            max_age_seconds=max_quote_age,
+            enforce_freshness=True,
+            allow_stale_fallback=False,
+            now=now_utc,
+        )
+        marks = dict(quote_batch.valid_marks)
+        typer.echo(
+            f"Live quotes fetched via {quote_batch.source}: "
+            f"fresh={len(marks)}, rejected={len(quote_batch.rejected)}."
+        )
+        if quote_batch.rejected:
+            sample_rej = ", ".join(f"{k}({v})" for k, v in sorted(quote_batch.rejected.items())[:5])
+            typer.echo(f"Rejected stale/invalid quotes: {sample_rej}")
+
+        strat = create_portfolio_strategy(strategy, profile=profile)
+        rebal_cadence = int(getattr(strat, "rebalance_days", 21))
+        eval_bar_idx = compute_effective_eval_bar_index(restored_meta, today_ist, rebal_cadence)
+        last_rebal = restored_meta.last_rebalance_date if restored_meta else "never"
+        typer.echo(
+            f"Rebalance schedule check: eval_bar_index={eval_bar_idx} "
+            f"(cadence={rebal_cadence}d, last_rebalance={last_rebal})"
+        )
+
+        # For portfolio equity readout, mark open positions at live valid quotes or entry price.
+        display_marks = {**{s: p.entry_price for s, p in portfolio.positions.items()}, **marks}
+        pos_view = {
+            sym: PortfolioPosition(
+                symbol=sym,
+                quantity=p.quantity,
+                avg_entry_price=p.entry_price,
+                entry_cost=p.entry_cost,
+                entry_bar_index=0,
+            )
+            for sym, p in portfolio.positions.items()
+        }
+        ctx = PortfolioContext(
+            bar_index=len(timestamps) - 1,
+            eval_bar_index=eval_bar_idx,
+            timestamp=now_utc,
+            equity=portfolio.equity(display_marks),
+            cash=portfolio.cash,
+            positions=pos_view,
+            closes=closes,
+            opens=opens,
+            highs=highs,
+            lows=lows,
+            volumes=volumes,
+            universe_symbols=eq_syms,
+            benchmark_closes=b_closes,
+            safe_haven_symbol=DEFAULT_SAFE_HAVEN if h_closes else None,
+            safe_haven_closes=h_closes,
+        )
+        decision = strat.decide(ctx)
+        ks = KillSwitch(DEFAULT_KILL_SWITCH_PATH)
+        cur_eq = portfolio.equity(display_marks)
+        rm = RiskManager(
+            starting_equity=portfolio.starting_cash,
+            limits=RiskLimits(
+                max_daily_loss_pct=3.0,
+                max_drawdown_pct=10.0,
+                max_open_positions=15,
+                max_position_exposure_pct=settings.risk.max_position_exposure_pct,
+                max_sector_exposure_pct=settings.risk.max_sector_exposure_pct,
+                max_capital_allocation_pct=settings.risk.max_capital_allocation_pct,
+                max_order_quantity=settings.risk.max_order_quantity,
+                min_candle_volume=settings.risk.min_candle_volume,
+                min_avg_turnover=settings.risk.min_avg_turnover,
+                max_data_age_seconds=max_quote_age,
+                max_risk_per_trade_amount=settings.risk.max_risk_per_trade_amount,
+            ),
+            kill_switch=ks,
+            sector_map=NSE_SYMBOL_TO_SECTOR,
+        )
+        rm.state.equity = cur_eq
+        rm.state.open_positions = len(portfolio.positions)
+        if restored_meta is not None:
+            rm.state.peak_equity = max(rm.state.peak_equity, restored_meta.peak_equity, cur_eq)
+
+        cost_model = CostModel.upstox_delivery()
+        decision_store = SQLiteKnowledgeStore()
+        plan = PortfolioRebalancePlanner(
+            cost_model=cost_model,
+            safe_haven_symbol=DEFAULT_SAFE_HAVEN,
+            sector_map=NSE_SYMBOL_TO_SECTOR,
+        ).build_plan(
+            decision,
+            portfolio,
+            marks,
+            risk_manager=rm,
+            kill_switch=ks,
+            quote_timestamps=quote_batch.quote_timestamps,
+            volumes=quote_batch.volumes,
+            strategy_name=strategy,
+            now=now_utc,
+        )
+        typer.echo(plan.as_text())
+
+        reconciler = PositionReconciler(kill_switch=ks, halt_on_drift=True)
+        if rebalance and plan.orders:
+            summary = execute_rebalance_plan(
+                plan,
+                broker=broker,
+                portfolio=portfolio,
+                marks=marks,
+                state_path=DEFAULT_PORTFOLIO_STATE_PATH,
+                journal_path=DEFAULT_PORTFOLIO_JOURNAL_PATH,
+                cost_model=cost_model,
+                slippage_pct=settings.execution.slippage_pct,
+                allow_simulated_fills=settings.upstox.sandbox,
+                risk_manager=rm,
+                kill_switch=ks,
+                reconciler=reconciler,
+                meta_store=meta_store,
+                decision_store=decision_store,
+                quote_timestamps=quote_batch.quote_timestamps,
+                volumes=quote_batch.volumes,
+                rebalance_days=rebal_cadence,
+                now=now_utc,
+            )
+            typer.echo(
+                f"\nSandbox Execution: submitted={summary.submitted}, filled={summary.filled}, "
+                f"failed={summary.failed}, fees=Rs {summary.total_estimated_charges:,.2f}, "
+                f"cash=Rs {summary.ending_cash:,.2f}, equity=Rs {summary.ending_equity:,.2f}, "
+                f"reconciled={summary.reconciliation_clean}"
+            )
+            for ord_res in summary.orders:
+                typer.echo(
+                    f"  {ord_res.side.value:<4} {ord_res.symbol:<14} "
+                    f"qty={ord_res.filled_quantity}/{ord_res.requested_quantity} "
+                    f"@ Rs {ord_res.fill_price:,.2f} | status={ord_res.status.value} "
+                    f"| src={ord_res.fill_source.value} | broker_id={ord_res.broker_order_id} "
+                    f"| fee=Rs {ord_res.estimated_charges:.2f}"
+                    + (f" | err={ord_res.error}" if ord_res.error else "")
+                )
+        elif plan.decisions:
+            for dec in plan.decisions:
+                decision_store.record_trade_decision(dec)
+
+        if duration is None or duration > 0:
+
+            def _check_live_crash() -> bool:
+                b_batch = fetch_validated_live_quotes(
+                    [DEFAULT_BENCHMARK],
+                    broker=None,
+                    max_age_seconds=max_quote_age,
+                    enforce_freshness=True,
+                    allow_stale_fallback=False,
+                )
+                live_bench = b_batch.valid_marks.get(DEFAULT_BENCHMARK)
+                if live_bench is None or not b_closes:
+                    return False
+                return classify_macro_allocation(
+                    bench_closes=[*b_closes, live_bench],
+                    safe_haven_closes=h_closes,
+                ).is_bear
+
+            typer.echo("\nStarting live intraday CNC protective mark-to-market monitor...")
+            try:
+                mtm = monitor_portfolio_session(
+                    portfolio=portfolio,
+                    broker=broker,
+                    strategy_name=strategy,
+                    profile=profile,
+                    regime=decision.regime,
+                    initial_marks=display_marks,
+                    poll_seconds=poll_seconds,
+                    duration_seconds=duration,
+                    until_close=until_close,
+                    reports_dir=Path(settings.execution.reports_dir),
+                    emit=typer.echo,
+                    kill_switch=ks,
+                    risk_manager=rm,
+                    reconciler=reconciler,
+                    state_path=DEFAULT_PORTFOLIO_STATE_PATH,
+                    journal_path=DEFAULT_PORTFOLIO_JOURNAL_PATH,
+                    meta_store=meta_store,
+                    decision_store=decision_store,
+                    max_drawdown_exit_pct=10.0,
+                    crash_check_fn=_check_live_crash,
+                    allow_simulated_fills=settings.upstox.sandbox,
+                    slippage_pct=settings.execution.slippage_pct,
+                    max_quote_age_seconds=max_quote_age,
+                )
+            except KeyboardInterrupt:
+                typer.echo("\nInterrupted; CNC portfolio state preserved.")
+                raise typer.Exit(code=0) from None
+            typer.echo(
+                f"\nMonitor done: ticks={mtm['ticks']}, equity=Rs {mtm['equity']:,.2f}, "
+                f"net_pnl=Rs {mtm['net_pnl']:+,.2f}, exits={mtm['exits_triggered']}, "
+                f"reconciled={mtm['reconciliation_clean']}, report={mtm['report_path']}"
+            )
+    finally:
+        broker.close()
+
+
+@app.command(name="dashboard")
+def dashboard(
+    host: str = typer.Option("127.0.0.1", help="Bind host for the read-only live dashboard"),
+    port: int = typer.Option(8050, help="Bind port for the read-only live dashboard"),
+    state_path: str | None = typer.Option(
+        None, help="Path to portfolio state JSON (default .state/portfolio_state.json)"
+    ),
+    journal_path: str | None = typer.Option(
+        None, help="Path to order journal JSON (default .state/portfolio_order_journal.json)"
+    ),
+    reports_dir: str | None = typer.Option(
+        None, help="Path to live MTM snapshot reports directory (default .reports)"
+    ),
+    logs_dir: str | None = typer.Option(None, help="Path to runner logs directory (default logs)"),
+    knowledge_db: str | None = typer.Option(
+        None, help="Path to SQLite intelligence knowledge DB (default .memory/decisions.db)"
+    ),
+) -> None:
+    """Serve the read-only real-time CNC portfolio & live candlestick chart dashboard."""
+    from pathlib import Path
+
+    from backend.dashboard import DashboardConfig, create_dashboard_server
+    from backend.engine.portfolio_runner import (
+        DEFAULT_PORTFOLIO_JOURNAL_PATH,
+        DEFAULT_PORTFOLIO_STATE_PATH,
+    )
+    from database.store import DEFAULT_KNOWLEDGE_DB_PATH
+
+    settings = get_settings()
+    cfg = DashboardConfig(
+        host=host,
+        port=port,
+        state_path=Path(state_path) if state_path else DEFAULT_PORTFOLIO_STATE_PATH,
+        journal_path=Path(journal_path) if journal_path else DEFAULT_PORTFOLIO_JOURNAL_PATH,
+        reports_dir=Path(reports_dir) if reports_dir else Path(settings.execution.reports_dir),
+        logs_dir=Path(logs_dir) if logs_dir else Path("logs"),
+        knowledge_db_path=Path(knowledge_db) if knowledge_db else DEFAULT_KNOWLEDGE_DB_PATH,
+        slippage_pct=settings.execution.slippage_pct,
+    )
+    server = create_dashboard_server(cfg)
+    actual_port = server.server_address[1]
+    typer.echo(f"Upshot Trade Live Dashboard running at http://{host}:{actual_port}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        typer.echo("\nDashboard stopped.")
+    finally:
+        server.server_close()
+
+
+@app.command(name="intelligence-run")
+def intelligence_run(
+    universe: str = typer.Option("nifty50", help="Universe preset (nifty50, nifty75)"),
+    poll_seconds: float = typer.Option(60.0, help="Loop A market observation cadence (seconds)"),
+    duration: float | None = typer.Option(
+        60.0, help="Run duration in seconds (default 60s; <=0 runs until Ctrl+C)"
+    ),
+    knowledge_db: str | None = typer.Option(
+        None, help="SQLite WAL knowledge DB path (default .memory/decisions.db)"
+    ),
+) -> None:
+    """Run continuous Loops A & B (DataHub + Market Intelligence Agent) — read-only, no orders."""
+    import asyncio
+    from pathlib import Path
+
+    from agents.continuous_market_intel import ContinuousMarketIntelligenceAgent
+    from backend.marketdata.hub import LiveMarketDataHub
+    from backend.runtime import (
+        AsyncEventBus,
+        DataAcquisitionLoop,
+        EventType,
+        IntelligenceRuntime,
+    )
+    from broker.upstox.client import UpstoxClient
+    from database.store import DEFAULT_KNOWLEDGE_DB_PATH, SQLiteKnowledgeStore
+    from strategies.portfolio.base import (
+        DEFAULT_BENCHMARK,
+        DEFAULT_SAFE_HAVEN,
+        NIFTY50_UNIVERSE,
+        NIFTY75_UNIVERSE,
+    )
+
+    settings = get_settings()
+    configure_logging(settings.log_level)
+    store = SQLiteKnowledgeStore(Path(knowledge_db) if knowledge_db else DEFAULT_KNOWLEDGE_DB_PATH)
+    bus = AsyncEventBus(store=store)
+    broker = UpstoxClient(settings.upstox)
+    hub = LiveMarketDataHub(broker=broker)
+    u_syms = list(NIFTY75_UNIVERSE if universe.strip().lower() == "nifty75" else NIFTY50_UNIVERSE)
+
+    loop_a = DataAcquisitionLoop(
+        hub=hub,
+        bus=bus,
+        universe_symbols=u_syms,
+        store=store,
+        benchmark_symbol=DEFAULT_BENCHMARK,
+        safe_haven_symbol=DEFAULT_SAFE_HAVEN,
+        poll_interval_seconds=poll_seconds,
+        max_quote_age_seconds=max(60.0, settings.risk.max_data_age_seconds),
+        enforce_freshness=False,  # Allow non-market-hours telemetry safely (zero orders placed)
+    )
+    loop_b = ContinuousMarketIntelligenceAgent(bus=bus, store=store)
+    loop_b.register_subscriptions()
+
+    def _on_intel(evt: object) -> None:
+        from agents.contracts import EventEnvelope
+
+        if isinstance(evt, EventEnvelope):
+            typer.echo(
+                f"[EVENT {evt.event_type}] prio={evt.priority} src={evt.source_agent} "
+                f"payload={evt.payload}"
+            )
+
+    bus.subscribe(EventType.MARKET_OBSERVATION_UPDATED, _on_intel)
+    bus.subscribe(EventType.MARKET_REGIME_CHANGED, _on_intel)
+    bus.subscribe(EventType.VOLATILITY_EXPANSION_DETECTED, _on_intel)
+    bus.subscribe(EventType.SECTOR_ROTATION_DETECTED, _on_intel)
+
+    runtime = IntelligenceRuntime(bus=bus, store=store)
+    runtime.register_loop("data_acquisition", lambda: loop_a.run())
+
+    async def _serve() -> None:
+        await runtime.start(recover_events=True)
+        try:
+            if duration is not None and duration > 0:
+                await asyncio.sleep(duration)
+            else:
+                while True:
+                    await asyncio.sleep(1.0)
+        finally:
+            await runtime.stop()
+
+    try:
+        asyncio.run(_serve())
+    except KeyboardInterrupt:
+        typer.echo("\nIntelligence runtime stopped.")
+    finally:
+        broker.close()
+
+
+@app.command(name="shadow-run")
+def shadow_run(
+    universe: str = typer.Option("nifty50", help="Universe preset (nifty50, nifty75)"),
+    poll_seconds: float = typer.Option(60.0, help="Loop A market observation cadence (seconds)"),
+    duration: float | None = typer.Option(
+        60.0, help="Run duration in seconds (default 60s; <=0 runs until Ctrl+C)"
+    ),
+    capital: float = typer.Option(100_000.0, help="Shadow evaluation notional capital (INR)"),
+    max_candidates: int = typer.Option(6, help="Max accepted candidates per Loop C scan"),
+    knowledge_db: str | None = typer.Option(
+        None, help="SQLite WAL knowledge DB path (default .memory/decisions.db)"
+    ),
+) -> None:
+    """Run Phase 3 Loops A–D + Stock Research + Shadow Evaluator (ZERO orders submitted)."""
+    import asyncio
+    from pathlib import Path
+
+    from agents.continuous_market_intel import ContinuousMarketIntelligenceAgent
+    from agents.contracts import EventEnvelope
+    from agents.opportunity_discovery import OpportunityDiscoveryAgent
+    from agents.shadow_evaluator import ShadowOutcomeEvaluator
+    from agents.stock_research import StockResearchAgent
+    from agents.strategy_intelligence import StrategyIntelligenceAgent
+    from backend.marketdata.hub import LiveMarketDataHub
+    from backend.runtime import (
+        AsyncEventBus,
+        DataAcquisitionLoop,
+        EventType,
+        IntelligenceRuntime,
+    )
+    from broker.upstox.client import UpstoxClient
+    from database.store import DEFAULT_KNOWLEDGE_DB_PATH, SQLiteKnowledgeStore
+    from strategies.portfolio.base import (
+        DEFAULT_BENCHMARK,
+        DEFAULT_SAFE_HAVEN,
+        NIFTY50_UNIVERSE,
+        NIFTY75_UNIVERSE,
+    )
+
+    settings = get_settings()
+    configure_logging(settings.log_level)
+    store = SQLiteKnowledgeStore(Path(knowledge_db) if knowledge_db else DEFAULT_KNOWLEDGE_DB_PATH)
+    bus = AsyncEventBus(store=store)
+    broker = UpstoxClient(settings.upstox)
+    hub = LiveMarketDataHub(broker=broker)
+    u_syms = list(NIFTY75_UNIVERSE if universe.strip().lower() == "nifty75" else NIFTY50_UNIVERSE)
+
+    loop_a = DataAcquisitionLoop(
+        hub=hub,
+        bus=bus,
+        universe_symbols=u_syms,
+        store=store,
+        benchmark_symbol=DEFAULT_BENCHMARK,
+        safe_haven_symbol=DEFAULT_SAFE_HAVEN,
+        poll_interval_seconds=poll_seconds,
+        max_quote_age_seconds=max(60.0, settings.risk.max_data_age_seconds),
+        enforce_freshness=False,  # Safe non-trading telemetry outside market hours
+    )
+    loop_b = ContinuousMarketIntelligenceAgent(bus=bus, store=store)
+    loop_c = OpportunityDiscoveryAgent(
+        bus=bus, store=store, max_candidates_per_cycle=max_candidates
+    )
+    research = StockResearchAgent(bus=bus, store=store)
+    loop_d = StrategyIntelligenceAgent(bus=bus, store=store, capital_inr=capital)
+    shadow = ShadowOutcomeEvaluator(bus=bus, store=store)
+
+    loop_b.register_subscriptions()
+    loop_c.register_subscriptions()
+    research.register_subscriptions()
+    loop_d.register_subscriptions()
+    shadow.register_subscriptions()
+
+    def _on_shadow_evt(evt: object) -> None:
+        if isinstance(evt, EventEnvelope):
+            typer.echo(
+                f"[{evt.event_type}] inst={evt.instrument} prio={evt.priority} "
+                f"src={evt.source_agent} payload={evt.payload}"
+            )
+
+    for ev_t in (
+        EventType.MARKET_OBSERVATION_UPDATED,
+        EventType.OPPORTUNITY_CANDIDATE_DISCOVERED,
+        EventType.OPPORTUNITY_INVALIDATED,
+        EventType.STOCK_RESEARCH_COMPLETED,
+        EventType.STRATEGY_CHALLENGE_RAISED,
+        EventType.STRATEGY_HYPOTHESIS_WITHDRAWN,
+        EventType.TRADE_DECISION_PROPOSED,
+        EventType.REASSESSMENT_TRIGGERED,
+    ):
+        bus.subscribe(ev_t, _on_shadow_evt)
+
+    runtime = IntelligenceRuntime(bus=bus, store=store)
+    runtime.register_loop("data_acquisition", lambda: loop_a.run())
+
+    async def _serve() -> None:
+        await runtime.start(recover_events=True)
+        try:
+            if duration is not None and duration > 0:
+                await asyncio.sleep(duration)
+            else:
+                while True:
+                    await asyncio.sleep(1.0)
+        finally:
+            await runtime.stop()
+
+    try:
+        asyncio.run(_serve())
+    except KeyboardInterrupt:
+        typer.echo("\nShadow intelligence runtime stopped.")
+    finally:
+        broker.close()
+
+
 kill_switch_app = typer.Typer(
     help="Inspect, engage, or reset the independent emergency trading kill switch."
 )
@@ -1282,9 +1872,7 @@ def reconcile(
             config=OrderManagerConfig(journal_path=DEFAULT_ORDER_JOURNAL_PATH),
         )
         if broker_check:
-            report = reconciler.reconcile_with_broker(
-                portfolio, client, order_manager=om
-            )
+            report = reconciler.reconcile_with_broker(portfolio, client, order_manager=om)
         else:
             report = reconciler.reconcile_with_order_ledger(portfolio, om)
     finally:
@@ -1355,8 +1943,7 @@ def agents_run_portfolio_cycle(
         "vol_scaled_momentum",
         "--strategy",
         help=(
-            "Portfolio strategy: vol_scaled_momentum, portfolio_breakout, "
-            "regime_adaptive_portfolio"
+            "Portfolio strategy: vol_scaled_momentum, portfolio_breakout, regime_adaptive_portfolio"
         ),
     ),
     universe: str = typer.Option("nifty50", help="Universe preset (nifty50, nifty75)"),
@@ -1441,9 +2028,7 @@ def agents_rollback(
 
     reg = PromotionRegistry()
     try:
-        restored = reg.rollback(
-            strategy, version, actor="cli_operator", reason=reason
-        )
+        restored = reg.rollback(strategy, version, actor="cli_operator", reason=reason)
     except PromotionError as exc:
         typer.echo(f"Rollback failed: {exc}")
         raise typer.Exit(code=1) from None
@@ -1732,11 +2317,32 @@ def live(
         "--show-ticks/--hide-ticks",
         help="Print every raw quote tick in addition to candles, signals, and trades",
     ),
+    feed: str = typer.Option(
+        "auto",
+        "--feed",
+        help="Market-data feed: auto (WSS v3 full with poll fallback), ws, or poll",
+    ),
+    allow_short: bool = typer.Option(
+        False,
+        "--allow-short/--long-only",
+        help="Enable short-side MIS signals where instrument and strategy support it",
+    ),
+    limit_collars: bool = typer.Option(
+        False,
+        "--limit-collars/--market-orders",
+        help="Use spread-aware marketable LIMIT collars instead of MARKET entries",
+    ),
+    max_spread_bps: float = typer.Option(
+        0.0,
+        "--max-spread-bps",
+        help="Skip entry if live bid/ask spread exceeds this threshold (0 disables)",
+    ),
 ) -> None:
-    """Run the live paper-trading bot against the Upstox sandbox (polling feed)."""
+    """Run the live paper-trading bot against the Upstox sandbox."""
     import asyncio
     from pathlib import Path
 
+    from backend.engine.intraday_scanner import DEFAULT_INTRADAY_UNIVERSE
     from backend.engine.live_engine import LiveTradingEngine
     from backend.engine.monitoring import ExecutionMonitor, chain_event_handlers
     from backend.engine.order_manager import (
@@ -1747,15 +2353,25 @@ def live(
     from backend.engine.reconciler import PositionReconciler
     from backend.engine.runner import run_live
     from backend.engine.state_store import StateStore
+    from backend.marketdata.base import LiveDataProvider
     from backend.marketdata.models import Interval
     from backend.marketdata.quote_poller import QuotePollingProvider
+    from backend.marketdata.upstox_live import (
+        ResilientLiveDataProvider,
+        UpstoxLiveProvider,
+    )
     from backtesting.costs import CostModel
     from backtesting.session import session_date
     from broker.upstox.client import UpstoxClient
     from risk.kill_switch import DEFAULT_KILL_SWITCH_PATH, KillSwitch
     from risk.limits import RiskLimits
     from risk.manager import RiskManager, SizingConfig
-    from strategies.registry import create_per_instrument_strategy
+    from strategies.opening_range_breakout import OpeningRangeBreakoutStrategy
+    from strategies.registry import (
+        PerInstrumentStrategy,
+        create_per_instrument_strategy,
+        get_strategy_spec,
+    )
 
     settings = get_settings()
     profile = _normalize_profile(profile)
@@ -1764,13 +2380,9 @@ def live(
     if watchlist is not None:
         name = watchlist.strip().lower()
         if name not in _WATCHLISTS:
-            typer.echo(
-                f"Unknown watchlist '{watchlist}'. Available: {', '.join(_WATCHLISTS)}."
-            )
+            typer.echo(f"Unknown watchlist '{watchlist}'. Available: {', '.join(_WATCHLISTS)}.")
             raise typer.Exit(code=1)
-        symbols.extend(
-            token for token in _WATCHLISTS[name].values() if token not in symbols
-        )
+        symbols.extend(token for token in _WATCHLISTS[name].values() if token not in symbols)
     if not symbols:
         typer.echo("Provide at least one --symbol or a --watchlist (see `upshot watchlists`).")
         raise typer.Exit(code=1)
@@ -1784,17 +2396,11 @@ def live(
     max_open_positions = _positive_int(max_open_positions, "max_open_positions")
     max_consecutive_losses = _positive_int(max_consecutive_losses, "max_consecutive_losses")
 
-    effective_risk_per_trade = float(
-        risk_per_trade_pct or profile_defaults["risk_per_trade_pct"]
-    )
+    effective_risk_per_trade = float(risk_per_trade_pct or profile_defaults["risk_per_trade_pct"])
     effective_atr_multiple = float(atr_multiple or profile_defaults["atr_multiple"])
-    effective_max_daily_loss = float(
-        max_daily_loss_pct or profile_defaults["max_daily_loss_pct"]
-    )
+    effective_max_daily_loss = float(max_daily_loss_pct or profile_defaults["max_daily_loss_pct"])
     effective_max_open = int(max_open_positions or profile_defaults["max_open_positions"])
-    effective_max_losses = int(
-        max_consecutive_losses or profile_defaults["max_consecutive_losses"]
-    )
+    effective_max_losses = int(max_consecutive_losses or profile_defaults["max_consecutive_losses"])
     effective_atr_period = atr_period or _ATR_PERIOD_BY_PROFILE[profile]
 
     eff_pos_exp = (
@@ -1813,35 +2419,23 @@ def live(
         else settings.risk.max_capital_allocation_pct
     )
     eff_max_qty = (
-        max_order_quantity
-        if max_order_quantity is not None
-        else settings.risk.max_order_quantity
+        max_order_quantity if max_order_quantity is not None else settings.risk.max_order_quantity
     )
     eff_max_age = (
         max_data_age_seconds
         if max_data_age_seconds is not None
         else settings.risk.max_data_age_seconds
     )
-    eff_slippage = (
-        slippage_pct if slippage_pct is not None else settings.execution.slippage_pct
-    )
-    eff_trailing = (
-        trailing_stop if trailing_stop is not None else settings.execution.trailing_stop
-    )
+    eff_slippage = slippage_pct if slippage_pct is not None else settings.execution.slippage_pct
+    eff_trailing = trailing_stop if trailing_stop is not None else settings.execution.trailing_stop
     eff_eod = (
-        eod_square_off
-        if eod_square_off is not None
-        else settings.execution.enforce_eod_square_off
+        eod_square_off if eod_square_off is not None else settings.execution.enforce_eod_square_off
     )
     eff_flatten = (
-        flatten_on_exit
-        if flatten_on_exit is not None
-        else settings.execution.flatten_on_exit
+        flatten_on_exit if flatten_on_exit is not None else settings.execution.flatten_on_exit
     )
     eff_reconcile_every = (
-        reconcile_every
-        if reconcile_every is not None
-        else settings.execution.reconcile_every_ticks
+        reconcile_every if reconcile_every is not None else settings.execution.reconcile_every_ticks
     )
     eff_reports_dir = Path(report_dir or settings.execution.reports_dir)
 
@@ -1889,6 +2483,24 @@ def live(
     combined_handler = chain_event_handlers(monitor.handle_event, terminal_events)
     kill_switch = KillSwitch(DEFAULT_KILL_SWITCH_PATH)
 
+    from strategies.base import Strategy
+
+    live_strategy: Strategy
+    if allow_short and strategy == "opening_range_breakout":
+        orb_spec = get_strategy_spec("opening_range_breakout")
+        orb_params = dict(orb_spec.parameters_by_profile[profile])  # type: ignore[index]
+        live_strategy = PerInstrumentStrategy(
+            lambda: OpeningRangeBreakoutStrategy(**orb_params, allow_short=True),
+            name=f"{strategy}:{profile}:short:per_instrument",
+        )
+    else:
+        live_strategy = create_per_instrument_strategy(strategy, profile=profile)
+    short_eligible = (
+        {inst.instrument_token for inst in DEFAULT_INTRADAY_UNIVERSE if inst.mis_short_eligible}
+        if allow_short
+        else None
+    )
+
     broker = UpstoxClient(settings.upstox, on_api_call=monitor.record_api_call)
     try:
         order_manager = OrderManager(
@@ -1904,7 +2516,7 @@ def live(
         )
         engine = LiveTradingEngine(
             broker=broker,
-            strategy=create_per_instrument_strategy(strategy, profile=profile),
+            strategy=live_strategy,
             risk=RiskManager(
                 starting_equity=settings.initial_capital,
                 limits=RiskLimits(
@@ -1933,31 +2545,86 @@ def live(
             trailing_stop=eff_trailing,
             event_handler=terminal_events,
             order_manager=order_manager,
-            cost_model=None if zero_costs else CostModel(),
+            cost_model=None if zero_costs else CostModel.upstox_intraday(),
             slippage_pct=eff_slippage,
             enforce_eod_square_off=eff_eod,
             kill_switch=kill_switch,
             reconciler=PositionReconciler(kill_switch=kill_switch, halt_on_drift=True),
             reconcile_with_broker=settings.execution.reconcile_with_broker,
             monitor=monitor,
+            allow_short=allow_short,
+            short_eligible_tokens=short_eligible,
+            max_spread_bps=max_spread_bps,
+            use_limit_collars=limit_collars,
         )
-        provider = QuotePollingProvider(
+        poll_provider = QuotePollingProvider(
             broker,
             poll_interval=poll_seconds,
             on_health_event=monitor.handle_health_event,
         )
+        feed_mode = feed.strip().lower()
+        provider: LiveDataProvider
+        if feed_mode == "poll":
+            provider = poll_provider
+        elif feed_mode == "ws":
+            provider = UpstoxLiveProvider(
+                on_health_event=monitor.handle_health_event,
+            )
+        else:
+            provider = ResilientLiveDataProvider(
+                primary=UpstoxLiveProvider(
+                    on_health_event=monitor.handle_health_event,
+                    max_retries=2,
+                ),
+                fallback=poll_provider,
+                on_health_event=monitor.handle_health_event,
+            )
 
-        # Warm-start indicators from today's intraday candles.
+        # Validate configured instruments against Upstox NSE master before warmup/WSS.
+        try:
+            from broker.upstox.instruments import load_upstox_nse_master, validate_instruments
+
+            by_key, by_sym = load_upstox_nse_master()
+            sym_hints = {inst.instrument_token: inst.symbol for inst in DEFAULT_INTRADAY_UNIVERSE}
+            for _wn, _wm in _WATCHLISTS.items():
+                for _s, _t in _wm.items():
+                    sym_hints.setdefault(_t, _s)
+            val_rep = validate_instruments(
+                symbol, symbol_hints=sym_hints, by_key=by_key, by_symbol=by_sym
+            )
+            if val_rep.invalid_tokens:
+                for bad_tok, bad_reason in val_rep.quarantined.items():
+                    log.warning("instrument_quarantined", token=bad_tok, reason=bad_reason)
+                    typer.echo(f"QUARANTINED {bad_tok}: {bad_reason}")
+                symbol = val_rep.valid_tokens
+            if not symbol:
+                typer.echo("SAFETY BLOCK: zero valid Upstox NSE_EQ instruments remain.")
+                raise typer.Exit(code=1)
+        except typer.Exit:
+            raise
+        except Exception as exc:  # noqa: BLE001 - best-effort offline warning
+            log.warning("instrument_master_validation_skipped", error=str(exc))
+
+        # Warm-start ATR(14) and ORB context from multi-session completed candles.
+        warmup_now = datetime.now(UTC)
         warmup_candles = []
         for tok in symbol:
             try:
-                warmup_candles.extend(broker.get_intraday_candles(tok, Interval(interval)))
+                warmup_candles.extend(
+                    broker.get_warmup_candles(
+                        tok,
+                        Interval(interval),
+                        lookback_days=5,
+                        now=warmup_now,
+                        completed_only=True,
+                    )
+                )
             except Exception as exc:  # noqa: BLE001 - warmup is best-effort
                 log.warning("warmup_fetch_failed", token=tok, error=str(exc))
                 typer.echo(f"WARMUP {tok} failed ({exc}); ATR will warm up live.")
         if warmup_candles:
             warmup_candles.sort(key=lambda c: c.start_time)
-            engine.warmup(warmup_candles)
+            engine.warmup(warmup_candles, completed_only_before=warmup_now)
 
         typer.echo(
             f"Starting live session: strategy={strategy} profile={profile} interval={interval} "
@@ -2016,6 +2683,672 @@ def live(
         f"open positions {summary.open_positions}, "
         f"reconciled={summary.reconciliations_clean}."
     )
+
+
+@app.command(name="alpha-research")
+def alpha_research(
+    freeze: bool = typer.Option(
+        False,
+        "--freeze/--no-freeze",
+        help="Re-download & freeze NSE history <= 2025-06-30 UTC (Holdout locked out)",
+    ),
+    dataset: str = typer.Option(
+        ".reports/phase3_7_research_dataset.json",
+        "--dataset",
+        help="Frozen Phase 3.7 research dataset path",
+    ),
+    output: str = typer.Option(
+        ".reports/phase3_7_alpha_research.json",
+        "--output",
+        help="Output JSON report path",
+    ),
+    slot_notional: float = typer.Option(
+        25_000.0,
+        "--slot-notional",
+        help="Reference CNC notional per stock slot in INR (default 25000)",
+    ),
+    json_summary: bool = typer.Option(
+        False,
+        "--json-summary",
+        help="Print compact JSON summary instead of formatted table",
+    ),
+) -> None:
+    """Run Phase 3.7 Cross-Sectional Alpha Research (read-only, Holdout locked <= 2025-06-30)."""
+    import json
+    from pathlib import Path
+
+    from agents.alpha_research.engine import run_phase3_7_research
+
+    report = run_phase3_7_research(
+        dataset_path=Path(dataset),
+        output_path=Path(output),
+        freeze=freeze,
+        slot_notional_inr=slot_notional,
+    )
+
+    if json_summary:
+        typer.echo(
+            json.dumps(
+                {
+                    "dataset_sha256": report["dataset_sha256"],
+                    "output_sha256": report["output_sha256"],
+                    "holdout_locked_out": report["holdout_locked_out"],
+                    "research_cutoff_utc": report["research_cutoff_utc"],
+                    "status_counts": report["status_counts"],
+                    "effective_factors": report["factor_independence"]["effective_factors"],
+                },
+                indent=2,
+            )
+        )
+        return
+
+    typer.echo(
+        f"Phase 3.7 Alpha Research | Cutoff <= {report['research_cutoff_utc']} "
+        f"| HoldoutLocked={report['holdout_locked_out']} "
+        f"| Dataset={report['dataset_sha256']} | OutHash={report['output_sha256']}"
+    )
+    eff = report["factor_independence"]["effective_factors"]
+    typer.echo(
+        f"Universe={report['universe_count']} stocks ({report['date_range']['first_bar']} .. "
+        f"{report['date_range']['last_bar']}) | N_eff(12 new)={eff['new_12_train']} / "
+        f"N_eff(all 17)={eff['all_17_train']} | Status={report['status_counts']}"
+    )
+    typer.echo("-" * 108)
+    typer.echo(
+        f"{'ID':26s} {'H':>2s} {'TR_IC':>7s} {'VAL_IC':>7s} {'SEC_IC':>7s} "
+        f"{'VAL_t':>6s} {'BH_q':>6s} {'VAL_Ex%':>8s} {'TO%':>6s} {'STATUS':16s}"
+    )
+    typer.echo("-" * 108)
+    for hid, rec in report["hypotheses"].items():
+        prim_h = int(rec["spec"]["primary_horizon"])
+        t_m = rec["horizon_metrics"]["TRAIN"][str(prim_h)]
+        v_m = rec["horizon_metrics"]["VALIDATION"][str(prim_h)]
+        vp = rec["portfolio_metrics"][f"VALIDATION_h{prim_h}"]
+        tr_ic = t_m["mean_non_overlap_ic"] or 0.0
+        va_ic = v_m["mean_non_overlap_ic"] or 0.0
+        sc_ic = v_m["sector_neutral_ic"] or 0.0
+        nw_t = v_m["newey_west_tstat"] or 0.0
+        q_v = v_m["bh_q_value"] if v_m["bh_q_value"] is not None else 1.0
+        ex_v = float(vp["q5_net_excess_vs_eqw_pct"])
+        to_v = float(vp["avg_turnover_pct"])
+        typer.echo(
+            f"{hid:26s} {prim_h:2d} {tr_ic:+7.4f} {va_ic:+7.4f} {sc_ic:+7.4f} "
+            f"{nw_t:+6.2f} {q_v:6.3f} {ex_v:+8.2f} {to_v:6.1f} {rec['status']:16s}"
+        )
+
+
+@app.command(name="alpha-refine")
+def alpha_refine(
+    dataset: str = typer.Option(
+        ".reports/phase3_7_research_dataset.json",
+        "--dataset",
+        help="Frozen research dataset path (Holdout locked <= 2025-06-30 UTC)",
+    ),
+    output: str = typer.Option(
+        ".reports/phase3_8_alpha_refinement.json",
+        "--output",
+        help="Output Phase 3.8 JSON report path",
+    ),
+    slot_notional: float = typer.Option(
+        25_000.0,
+        "--slot-notional",
+        help="Reference CNC slot notional in INR (default 25000)",
+    ),
+    json_summary: bool = typer.Option(
+        False,
+        "--json-summary",
+        help="Print compact JSON summary instead of formatted table",
+    ),
+) -> None:
+    """Run Phase 3.8 Alpha Refinement & Venue Economics Study (read-only, <= 2025-06-30)."""
+    import json
+    from pathlib import Path
+
+    from agents.alpha_research.refinement import run_phase3_8_refinement
+
+    report = run_phase3_8_refinement(
+        dataset_path=Path(dataset),
+        output_path=Path(output),
+        slot_notional_inr=slot_notional,
+    )
+
+    if json_summary:
+        typer.echo(
+            json.dumps(
+                {
+                    "dataset_sha256": report["dataset_sha256"],
+                    "output_sha256": report["output_sha256"],
+                    "holdout_locked_out": report["holdout_locked_out"],
+                    "status_counts": report["status_counts"],
+                    "holdout_unlock_decision": report["holdout_unlock_decision"],
+                },
+                indent=2,
+            )
+        )
+        return
+
+    typer.echo(
+        f"Phase 3.8 Alpha Refinement | Cutoff <= {report['research_cutoff_utc']} "
+        f"| HoldoutLocked={report['holdout_locked_out']} "
+        f"| Dataset={report['dataset_sha256']} | OutHash={report['output_sha256']}"
+    )
+    gate = report["holdout_unlock_decision"]
+    typer.echo(
+        f"Status={report['status_counts']} | HoldoutGate={gate['verdict']} "
+        f"| Promising={gate['promising_candidates']}"
+    )
+    typer.echo("-" * 104)
+    for hid, info in report["classifications"].items():
+        ph = str(info["primary_horizon"])
+        hm_t = report["horizon_metrics"][hid]["TRAIN"][ph]
+        hm_v = report["horizon_metrics"][hid]["VALIDATION"][ph]
+        tr_ic = hm_t["mean_non_overlap_ic"] or 0.0
+        va_ic = hm_v["mean_non_overlap_ic"] or 0.0
+        va_t = hm_v["newey_west_tstat"] or 0.0
+        q_v = hm_v["bh_q_value"] if hm_v["bh_q_value"] is not None else 1.0
+        typer.echo(
+            f"{hid:32s} H={ph:>2s} TR={tr_ic:+7.4f} VA={va_ic:+7.4f} "
+            f"t={va_t:+6.2f} q={q_v:5.3f} mode={info['best_cnc_mode']:24s} {info['status']}"
+        )
+
+
+@app.command(name="alpha-nonmom")
+def alpha_nonmom(
+    dataset_path: str = typer.Option(
+        ".reports/phase3_7_research_dataset.json",
+        "--dataset",
+        help="Path to the sealed frozen Phase 3.7 research dataset (holdout excluded).",
+    ),
+    report_path: str = typer.Option(
+        ".reports/phase3_9_non_momentum.json",
+        "--report",
+        help="Destination path for Phase 3.9 orthogonal non-momentum JSON report.",
+    ),
+    slot_notional_inr: float = typer.Option(
+        25_000.0,
+        "--slot-notional",
+        help="Per-position INR notional for Upstox CNC fee scaling.",
+    ),
+    slippage_bps: float = typer.Option(
+        5.0,
+        "--slippage-bps",
+        help="Per-side baseline slippage in bps (N02 also stressed at 10 bps/side).",
+    ),
+) -> None:
+    """Run Phase 3.9 orthogonal non-momentum alpha discovery (read-only; zero orders)."""
+    from pathlib import Path
+
+    from agents.alpha_research.non_momentum import run_phase3_9_non_momentum
+
+    report = run_phase3_9_non_momentum(
+        dataset_path=Path(dataset_path),
+        report_path=Path(report_path),
+        slot_notional_inr=slot_notional_inr,
+        slippage_bps=slippage_bps,
+        persist=True,
+    )
+    typer.echo(
+        f"Phase 3.9 Orthogonal Non-Momentum | DatasetSHA={report['dataset_sha256']} "
+        f"| OutputSHA={report['output_sha256']} | HoldoutLocked={report['holdout_locked_out']}"
+    )
+    typer.echo(
+        f"StatusCounts={report['status_counts']} | "
+        f"HoldoutDecision={report['holdout_unlock_decision']}"
+    )
+    for hid, info in report["classifications"].items():
+        ph = str(info["primary_horizon"])
+        if hid in report["horizon_metrics"]:
+            hm_t = report["horizon_metrics"][hid]["TRAIN"][ph]
+            hm_v = report["horizon_metrics"][hid]["VALIDATION"][ph]
+            tr_ic = hm_t["mean_non_overlap_ic"] or 0.0
+            va_ic = hm_v["mean_non_overlap_ic"] or 0.0
+            va_t = hm_v["newey_west_tstat"] or 0.0
+            q_v = hm_v["bh_q_value"] if hm_v["bh_q_value"] is not None else 1.0
+            corr_r03 = report["orthogonality_audit"]["vs_controls"][hid][
+                "val_vs_R03_NOINT_RESID_MOM_12_1"
+            ]
+            o_ic = report["orthogonality_audit"]["vs_controls"][hid]["ortho_val_ic_ph"] or 0.0
+            typer.echo(
+                f"{hid:30s} H={ph:>2s} TR={tr_ic:+7.4f} VA={va_ic:+7.4f} "
+                f"t={va_t:+6.2f} q={q_v:5.3f} rR03={corr_r03:+6.3f} "
+                f"oIC={o_ic:+7.4f} {info['status']}"
+            )
+        else:
+            typer.echo(f"{hid:30s} H={ph:>2s} {info['status']} ({info['best_cnc_mode']})")
+
+
+@app.command(name="alpha-pit")
+def alpha_pit(
+    dataset_path: str = typer.Option(
+        ".reports/phase3_10_pit_nifty50_dataset.json",
+        "--dataset",
+        help="Path to the frozen Phase 3.10 PIT Nifty 50 dataset (<= 2025-06-30).",
+    ),
+    report_path: str = typer.Option(
+        ".reports/phase3_10_pit_validation.json",
+        "--report",
+        help="Destination path for Phase 3.10 survivorship-free JSON report.",
+    ),
+    refresh_data: bool = typer.Option(
+        False,
+        "--refresh-data",
+        help="Re-download & freeze PIT Nifty 50 OHLCV (<= 2025-06-30) via yfinance.",
+    ),
+    slot_notional_inr: float = typer.Option(
+        25_000.0,
+        "--slot-notional",
+        help="Per-position INR notional for Upstox CNC fee scaling.",
+    ),
+    slippage_bps: float = typer.Option(
+        5.0,
+        "--slippage-bps",
+        help="Per-side baseline slippage in bps (N02/BLEND also stressed at 10 bps/side).",
+    ),
+) -> None:
+    """Run Phase 3.10 survivorship-free PIT Nifty 50 validation (read-only; zero orders)."""
+    from pathlib import Path
+
+    from agents.alpha_research.pit_validation import run_phase3_10_pit_validation
+
+    report = run_phase3_10_pit_validation(
+        dataset_path=Path(dataset_path),
+        report_path=Path(report_path),
+        refresh_data=refresh_data,
+        slot_notional_inr=slot_notional_inr,
+        slippage_bps=slippage_bps,
+        persist=True,
+    )
+    typer.echo(
+        f"Phase 3.10 PIT Nifty 50 | DatasetSHA={report['dataset_sha256']} "
+        f"| OutputSHA={report['output_sha256']} | HoldoutLocked={report['holdout_locked_out']}"
+    )
+    typer.echo(
+        f"StatusCounts={report['status_counts']} | "
+        f"HoldoutDecision={report['holdout_unlock_decision']}"
+    )
+    deltas = report["survivorship_bias_deltas"]
+    for fid, info in report["classifications"].items():
+        ph = str(info["primary_horizon"])
+        if fid in deltas:
+            d = deltas[fid]
+            d_net = d["delta_net_val_static_minus_pit_pct"]
+            typer.echo(
+                f"{fid:28s} H={ph:>2s} PIT_VA={d['pit_val_ic']:+7.4f} "
+                f"STA_VA={d['static_val_ic']:+7.4f} dNet={d_net:+6.2f}% "
+                f"PIT_Ex={d['pit_val_ex_eqw_pct']:+6.2f}% {info['status']}"
+            )
+        else:
+            typer.echo(f"{fid:28s} H={ph:>2s} {info['status']} ({info['best_cnc_mode']})")
+
+
+@app.command(name="pit-universe")
+def pit_universe(
+    action: str = typer.Argument(
+        "audit",
+        help="audit|ingest|validate|snapshot|coverage|survivorship-report|fundamental-audit",
+    ),
+    universe_id: str = typer.Option(
+        "NIFTY100", "--universe", help="NIFTY50 | NIFTY_NEXT_50 | NIFTY100"
+    ),
+    as_of_date: str = typer.Option(
+        "2025-06-30", "--date", help="Snapshot or validation date (<=2025-06-30)"
+    ),
+    mode: str = typer.Option("strict", "--mode", help="strict | research"),
+    offline: bool = typer.Option(
+        False, "--offline", help="Use local immutable cache only (zero network)."
+    ),
+    db_path: str = typer.Option(".state/pit_universe_v2.db", "--db", help="PIT v2 SQLite DB path."),
+    raw_cache_dir: str = typer.Option(
+        ".state/pit_raw_cache", "--raw-cache", help="Immutable raw archive dir."
+    ),
+    dataset_path: str = typer.Option(".reports/phase3_11_pit_nifty100_dataset.json", "--dataset"),
+    manifest_path: str = typer.Option(".reports/phase3_11_source_manifest.json", "--manifest"),
+    report_path: str = typer.Option(".reports/phase3_11_pit_audit.json", "--report"),
+    output_path: str = typer.Option("", "--output", help="Optional snapshot JSON destination."),
+) -> None:
+    """Phase 3.11 historical PIT universe reconstruction, provenance & coverage CLI."""
+    import json
+    from pathlib import Path
+    from typing import cast
+
+    from agents.alpha_research.pit_audit import (
+        build_fundamental_feasibility_summary,
+        compute_universe_coverage_audit,
+        run_phase3_11_pit_audit,
+    )
+    from agents.alpha_research.pit_universe import PITUniverseBuilder, UniverseQueryMode
+
+    valid_actions = {
+        "audit",
+        "ingest",
+        "validate",
+        "snapshot",
+        "coverage",
+        "survivorship-report",
+        "fundamental-audit",
+    }
+    act = action.strip().lower()
+    if act not in valid_actions:
+        raise typer.BadParameter(
+            f"Unknown action {action!r}; expected one of {sorted(valid_actions)}"
+        )
+    q_mode = cast(UniverseQueryMode, mode.strip().lower())
+
+    if act == "fundamental-audit":
+        summary = build_fundamental_feasibility_summary()
+        typer.echo(json.dumps(summary, indent=2))
+        return
+
+    if act in {"ingest", "survivorship-report", "audit"}:
+        rep = run_phase3_11_pit_audit(
+            db_path=Path(db_path),
+            raw_cache_dir=Path(raw_cache_dir),
+            dataset_path=Path(dataset_path),
+            manifest_path=Path(manifest_path),
+            report_path=Path(report_path),
+            offline_cache_only=offline,
+            refresh_ingestion=(act == "ingest"),
+            persist=True,
+        )
+        typer.echo(
+            f"Phase 3.11 PIT Universe ({act}) | DatasetSHA={rep['dataset_sha256']} "
+            f"| ManifestSHA={rep['manifest_sha256']} | OutputSHA={rep['output_sha256']} "
+            f"| HoldoutLocked={rep['holdout_locked_out']}"
+        )
+        for uid, u_info in rep["coverage_audit"]["universes"].items():
+            if (
+                "unique_historical_securities" in u_info
+                and u_info["unique_historical_securities"] > 0
+            ):
+                typer.echo(
+                    f"  {uid:16s} syms={u_info['unique_historical_securities']:3d} "
+                    f"verified={u_info['verified_membership_interval_pct']:6.2f}% "
+                    f"ohlcv={u_info['ohlcv_coverage_pct']:6.2f}%"
+                )
+            else:
+                typer.echo(f"  {uid:16s} status={u_info.get('verification_status', 'UNRESOLVED')}")
+        return
+
+    with PITUniverseBuilder(db_path=Path(db_path), raw_cache_dir=Path(raw_cache_dir)) as builder:
+        if act == "validate":
+            res = builder.validate_universe_snapshot(universe_id, as_of_date, mode=q_mode)
+            typer.echo(json.dumps(res, indent=2))
+        elif act == "snapshot":
+            out_p = Path(output_path) if output_path else None
+            snap = builder.export_reproducible_snapshot(
+                universe_id, as_of_date, mode=q_mode, output_path=out_p
+            )
+            typer.echo(
+                f"Snapshot {universe_id} @ {as_of_date} ({q_mode}): members={len(snap['members'])} "
+                f"| ManifestSHA={snap['manifest_sha256']} | SnapshotSHA={snap['snapshot_sha256']}"
+            )
+        elif act == "coverage":
+            cov = compute_universe_coverage_audit(builder)
+            typer.echo(json.dumps(cov, indent=2))
+
+
+@app.command(name="intraday-shadow")
+def intraday_shadow(
+    interval: str = typer.Option(
+        "5m", "--interval", "-i", help="Intraday candle interval (5m/15m)"
+    ),
+    max_symbols: int = typer.Option(15, "--max-symbols", help="Max universe instruments to fetch"),
+    allow_short: bool = typer.Option(
+        True, "--allow-short/--long-only", help="Evaluate short setups"
+    ),
+    report_path: str = typer.Option(
+        "", "--report-path", help="Optional JSON report path under .reports/"
+    ),
+) -> None:
+    """Run full I-0..I-6 intraday discovery, competition & allocation strictly in SHADOW mode."""
+    import json
+    import math
+    from datetime import UTC, timedelta
+    from pathlib import Path
+
+    from backend.engine.intraday_scanner import DEFAULT_INTRADAY_UNIVERSE
+    from backend.engine.intraday_telemetry import IntradayShadowOrchestrator
+    from backend.marketdata.models import Candle, Interval
+    from backend.marketdata.yahoo import YahooHistoricalProvider
+    from backtesting.session import session_date
+    from broker.upstox.client import UpstoxClient
+    from risk.kill_switch import DEFAULT_KILL_SWITCH_PATH, KillSwitch
+    from risk.limits import RiskLimits
+    from risk.manager import RiskManager
+
+    settings = get_settings()
+    if not settings.upstox.sandbox:
+        typer.echo("SAFETY BLOCK: intraday-shadow only runs with UPSTOX_SANDBOX=true.")
+        raise typer.Exit(code=1)
+
+    iv = Interval(interval)
+    universe = DEFAULT_INTRADAY_UNIVERSE[: max(1, max_symbols)]
+    candles_by_token: dict[str, list[Any]] = {}
+    fetch_errors: list[str] = []
+    data_source = "upstox_intraday_candles"
+    upstox_blocker: str | None = None
+    now_utc = datetime.now(UTC)
+
+    token = TokenStore().load()
+    quarantined_instruments: dict[str, str] = {}
+    try:
+        from broker.upstox.instruments import load_upstox_nse_master, validate_instruments
+
+        by_key, by_sym = load_upstox_nse_master()
+        sym_hints = {inst.instrument_token: inst.symbol for inst in universe}
+        val_rep = validate_instruments(
+            [inst.instrument_token for inst in universe],
+            symbol_hints=sym_hints,
+            by_key=by_key,
+            by_symbol=by_sym,
+        )
+        quarantined_instruments = dict(val_rep.quarantined)
+        valid_set = set(val_rep.valid_tokens)
+        universe = tuple(inst for inst in universe if inst.instrument_token in valid_set)
+    except Exception as exc:  # noqa: BLE001 - report offline master check gracefully
+        fetch_errors.append(f"master_check:{exc}")
+
+    if token is not None and token.is_valid():
+        client = UpstoxClient(settings.upstox)
+        data_source = "upstox_historical_plus_intraday"
+        try:
+            for inst in universe:
+                try:
+                    bars = client.get_warmup_candles(
+                        inst.instrument_token,
+                        iv,
+                        lookback_days=5,
+                        now=now_utc,
+                        completed_only=True,
+                    )
+                    if bars:
+                        candles_by_token[inst.instrument_token] = sorted(
+                            bars, key=lambda c: c.start_time
+                        )
+                except Exception as exc:  # noqa: BLE001 - report exact symbol fetch error
+                    fetch_errors.append(f"{inst.symbol}:{exc}")
+        finally:
+            client.close()
+        if not candles_by_token:
+            upstox_blocker = "upstox_returned_zero_candles"
+    else:
+        upstox_blocker = "no_valid_upstox_oauth_token"
+        fetch_errors.append(upstox_blocker)
+
+    if not candles_by_token:
+        data_source = "yfinance_intraday_fallback"
+        yf_provider = YahooHistoricalProvider()
+        start_utc = now_utc - timedelta(days=5)
+        for inst in universe:
+            yf_symbol = f"{inst.symbol}.NS"
+            try:
+                raw_bars = yf_provider.get_candles(yf_symbol, iv, start_utc, now_utc)
+                valid_bars = [
+                    Candle(
+                        instrument_token=inst.instrument_token,
+                        interval=b.interval,
+                        open=b.open,
+                        high=b.high,
+                        low=b.low,
+                        close=b.close,
+                        volume=b.volume,
+                        start_time=b.start_time,
+                    )
+                    for b in raw_bars
+                    if all(
+                        math.isfinite(v) and v > 0 for v in (b.open, b.high, b.low, b.close)
+                    )
+                ]
+                if valid_bars:
+                    candles_by_token[inst.instrument_token] = sorted(
+                        valid_bars, key=lambda c: c.start_time
+                    )
+            except Exception as exc:  # noqa: BLE001 - report exact fallback fetch error
+                fetch_errors.append(f"yf:{inst.symbol}:{exc}")
+
+    today_ist = session_date(now_utc)
+    out_path = (
+        Path(report_path)
+        if report_path
+        else Path(".reports") / f"intraday_shadow_{today_ist.isoformat()}.json"
+    )
+    sector_map = {inst.instrument_token: inst.sector for inst in universe}
+    rm = RiskManager(
+        starting_equity=settings.initial_capital,
+        limits=RiskLimits(
+            max_daily_loss_pct=3.0,
+            max_open_positions=3,
+            max_position_exposure_pct=settings.risk.max_position_exposure_pct,
+            max_sector_exposure_pct=settings.risk.max_sector_exposure_pct,
+            max_capital_allocation_pct=settings.risk.max_capital_allocation_pct,
+        ),
+        kill_switch=KillSwitch(DEFAULT_KILL_SWITCH_PATH),
+        sector_map=sector_map,
+    )
+    orch = IntradayShadowOrchestrator(
+        universe=universe,
+        starting_capital=settings.initial_capital,
+        allow_short=allow_short,
+    )
+    result = orch.run_cycle(
+        candles_by_token=candles_by_token,
+        risk_manager=rm,
+        now=now_utc,
+        report_path=None,
+    )
+    result["data_source"] = data_source
+    result["upstox_blocker"] = upstox_blocker
+    result["quarantined_instruments"] = quarantined_instruments
+    result["valid_universe_count"] = len(universe)
+    result["instruments_with_candles"] = len(candles_by_token)
+    result["total_candles"] = sum(len(v) for v in candles_by_token.values())
+    latest_ts = max(
+        (bars[-1].start_time for bars in candles_by_token.values() if bars),
+        default=None,
+    )
+    result["latest_bar_time"] = latest_ts.isoformat() if latest_ts is not None else None
+    result["fetch_errors_count"] = len(fetch_errors)
+    if fetch_errors:
+        result["fetch_errors_sample"] = fetch_errors[:5]
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    typer.echo(json.dumps(result, indent=2))
+    typer.echo(f"Saved intraday shadow report -> {out_path}")
+
+
+@app.command(name="validate-instruments")
+def validate_instruments_cmd(
+    refresh: bool = typer.Option(
+        False, "--refresh", help="Force re-download of Upstox NSE instrument master"
+    ),
+) -> None:
+    """Validate DEFAULT_INTRADAY_UNIVERSE and watchlists against Upstox NSE master."""
+    import json
+
+    from backend.engine.intraday_scanner import DEFAULT_INTRADAY_UNIVERSE
+    from broker.upstox.instruments import load_upstox_nse_master, validate_instruments
+
+    by_key, by_sym = load_upstox_nse_master(max_age_hours=0.0 if refresh else 12.0)
+    uni_hints = {i.instrument_token: i.symbol for i in DEFAULT_INTRADAY_UNIVERSE}
+    uni_report = validate_instruments(
+        [i.instrument_token for i in DEFAULT_INTRADAY_UNIVERSE],
+        symbol_hints=uni_hints,
+        by_key=by_key,
+        by_symbol=by_sym,
+    )
+    wl_tokens: list[str] = []
+    wl_hints: dict[str, str] = {}
+    for _wname, mapping in _WATCHLISTS.items():
+        if _wname == "all":
+            continue
+        for sym, tok in mapping.items():
+            if tok not in wl_hints:
+                wl_tokens.append(tok)
+                wl_hints[tok] = sym
+    wl_report = validate_instruments(
+        wl_tokens, symbol_hints=wl_hints, by_key=by_key, by_symbol=by_sym
+    )
+    out = {
+        "default_intraday_universe": uni_report.to_dict(),
+        "watchlists": wl_report.to_dict(),
+    }
+    typer.echo(json.dumps(out, indent=2))
+    if uni_report.invalid_tokens or wl_report.invalid_tokens:
+        raise typer.Exit(code=1)
+
+
+@app.command(name="verify-feed")
+def verify_feed_cmd(
+    max_symbols: int = typer.Option(18, "--max-symbols", help="Max valid symbols to subscribe"),
+    duration: float = typer.Option(6.0, "--duration", help="Seconds to sample live WSS v3 feed"),
+) -> None:
+    """Read-only verification of Upstox WSS v3 binary subscribe, ack, and decoded ticks."""
+    import asyncio
+    import json
+
+    from backend.engine.intraday_scanner import DEFAULT_INTRADAY_UNIVERSE
+    from backend.marketdata.upstox_live import UpstoxLiveProvider
+    from broker.upstox.instruments import load_upstox_nse_master, validate_instruments
+
+    settings = get_settings()
+    if not settings.upstox.sandbox:
+        typer.echo("SAFETY BLOCK: verify-feed runs only with UPSTOX_SANDBOX=true.")
+        raise typer.Exit(code=1)
+
+    universe = DEFAULT_INTRADAY_UNIVERSE[: max(1, max_symbols)]
+    by_key, by_sym = load_upstox_nse_master()
+    val_rep = validate_instruments(
+        [i.instrument_token for i in universe],
+        symbol_hints={i.instrument_token: i.symbol for i in universe},
+        by_key=by_key,
+        by_symbol=by_sym,
+    )
+    valid_tokens = val_rep.valid_tokens
+    health_events: list[dict[str, Any]] = []
+    provider = UpstoxLiveProvider(
+        on_health_event=lambda ev, data: health_events.append({"event": ev, "data": data}),
+        max_retries=1,
+    )
+
+    async def _sample() -> None:
+        try:
+            async with asyncio.timeout(duration):
+                async for _tick in provider.stream(valid_tokens):
+                    pass
+        except TimeoutError:
+            return
+
+    asyncio.run(_sample())
+    diag = provider.feed_diagnostics()
+    diag["instrument_validation"] = {
+        "valid_count": len(val_rep.valid_tokens),
+        "invalid_count": len(val_rep.invalid_tokens),
+        "quarantined": val_rep.quarantined,
+    }
+    diag["health_events"] = health_events[:20]
+    diag["orders_submitted"] = 0
+    diag["sandbox"] = True
+    typer.echo(json.dumps(diag, indent=2))
 
 
 if __name__ == "__main__":

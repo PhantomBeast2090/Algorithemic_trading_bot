@@ -297,6 +297,8 @@ class BacktestEngine:
                                 self._strategy.on_position_closed(
                                     candle.instrument_token, was_rejected=True
                                 )
+                            else:
+                                self._strategy.on_entry_confirmed(candle.instrument_token)
                 elif pending.signal_type is SignalType.EXIT_LONG and open_pos is not None:
                     _record_close(
                         open_pos,
@@ -369,6 +371,8 @@ class BacktestEngine:
                             self._strategy.on_position_closed(
                                 candle.instrument_token, was_rejected=True
                             )
+                        else:
+                            self._strategy.on_entry_confirmed(candle.instrument_token)
                     else:
                         pending = _PendingOrder(
                             SignalType.ENTER_LONG, atr_value, cur_date

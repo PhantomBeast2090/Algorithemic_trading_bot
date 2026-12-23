@@ -111,6 +111,7 @@ class ManagedOrder:
     estimated_slippage_pct: float = 0.0
     estimated_slippage_amount: float = 0.0
     estimated_charges: float = 0.0
+    cost_schedule_name: str = ""
 
     @property
     def is_simulated_fill(self) -> bool:
@@ -171,6 +172,7 @@ class ManagedOrder:
             "estimated_slippage_pct": self.estimated_slippage_pct,
             "estimated_slippage_amount": self.estimated_slippage_amount,
             "estimated_charges": self.estimated_charges,
+            "cost_schedule_name": self.cost_schedule_name,
             "is_simulated_fill": self.is_simulated_fill,
             "events": [e.to_dict() for e in self.events],
         }
@@ -213,6 +215,7 @@ class ManagedOrder:
             estimated_slippage_pct=float(raw.get("estimated_slippage_pct", 0.0)),
             estimated_slippage_amount=float(raw.get("estimated_slippage_amount", 0.0)),
             estimated_charges=float(raw.get("estimated_charges", 0.0)),
+            cost_schedule_name=str(raw.get("cost_schedule_name", "")),
         )
 
 
@@ -342,6 +345,7 @@ class OrderManager:
         reference_price: float = 0.0,
         simulated_slippage_pct: float = 0.0,
         estimated_charges_fn: Callable[[float, int, bool], float] | None = None,
+        cost_schedule_name: str = "",
     ) -> ManagedOrder:
         if quantity <= 0:
             raise ValueError(f"Order quantity must be > 0, got {quantity}")
@@ -399,6 +403,7 @@ class OrderManager:
             order_type=order_type,
             product=product,
             reason=reason,
+            cost_schedule_name=cost_schedule_name,
             events=[OrderEvent(now_ts, OrderStatus.PENDING, 0, 0.0, "created")],
         )
         self._orders[client_order_id] = managed
@@ -978,3 +983,79 @@ class OrderManager:
 
     def get_managed_order(self, client_order_id: str) -> ManagedOrder | None:
         return self._orders.get(client_order_id)
+
+    def get_by_idempotency_key(self, idempotency_key: str) -> ManagedOrder | None:
+        """Return any existing managed order already journaled for ``idempotency_key``."""
+        cid = self._by_idempotency_key.get(idempotency_key)
+        return self._orders.get(cid) if cid is not None else None
+
+    @staticmethod
+    def marketable_limit_price(
+        *,
+        side: OrderSide,
+        reference_price: float,
+        bid_price: float = 0.0,
+        ask_price: float = 0.0,
+        collar_bps: float = 15.0,
+        tick_size: float = 0.05,
+    ) -> float:
+        """Compute a spread-aware marketable LIMIT price bounded by a protective collar."""
+        if side is OrderSide.BUY:
+            anchor = ask_price if ask_price > 0 else reference_price
+            raw = anchor * (1.0 + max(0.0, collar_bps) / 10_000.0)
+            steps = math.ceil(raw / tick_size) if tick_size > 0 else raw
+            return round(steps * tick_size, 2) if tick_size > 0 else round(raw, 2)
+        anchor = bid_price if bid_price > 0 else reference_price
+        raw = anchor * (1.0 - max(0.0, collar_bps) / 10_000.0)
+        steps = math.floor(raw / tick_size) if tick_size > 0 else raw
+        return max(tick_size, round(steps * tick_size, 2) if tick_size > 0 else round(raw, 2))
+
+    def place_protective_stop(
+        self,
+        *,
+        instrument_token: str,
+        quantity: int,
+        position_side: str,
+        trigger_price: float,
+        idempotency_key: str,
+        limit_collar_bps: float = 20.0,
+        product: ProductType = ProductType.INTRADAY,
+    ) -> tuple[ManagedOrder | None, str]:
+        """Attempt broker-side SL protection; returns ``(managed_order, protection_state)``.
+
+        In Sandbox mode where exchange matching does not activate real SL-M orders,
+        returns ``(None, "CLIENT_MONITOR_ACTIVE")`` instead of pretending protection exists.
+        """
+        if bool(getattr(self._broker, "is_sandbox", False)):
+            return None, "CLIENT_MONITOR_ACTIVE"
+        if quantity <= 0 or not math.isfinite(trigger_price) or trigger_price <= 0:
+            return None, "UNPROTECTED"
+        is_short = position_side.upper() == "SHORT"
+        exit_side = OrderSide.BUY if is_short else OrderSide.SELL
+        limit_px = self.marketable_limit_price(
+            side=exit_side,
+            reference_price=trigger_price,
+            collar_bps=limit_collar_bps,
+        )
+        try:
+            managed = self.submit_order(
+                instrument_token,
+                quantity,
+                exit_side,
+                idempotency_key=idempotency_key,
+                order_type=OrderType.STOP_LOSS,
+                product=product,
+                price=limit_px,
+                trigger_price=round(trigger_price, 2),
+                reason="protective_stop",
+            )
+            if managed.status in {OrderStatus.OPEN, OrderStatus.PENDING}:
+                return managed, "BROKER_SL_ACTIVE"
+            return managed, "CLIENT_MONITOR_ACTIVE"
+        except (BrokerError, RuntimeError) as exc:
+            log.warning(
+                "broker_protective_stop_failed",
+                token=instrument_token,
+                error=str(exc),
+            )
+            return None, "CLIENT_MONITOR_ACTIVE"

@@ -11,9 +11,10 @@ work identically in live trading and in backtests replaying historical time.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import math
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from risk.kill_switch import KillSwitch
@@ -101,11 +102,22 @@ class RiskManager:
         """Engage a deterministic external halt (e.g. reconciliation drift)."""
         self._checker.trigger_external_halt(self.state, reason)
 
-    def approve_entry(self, now: datetime | None = None) -> bool:
+    def approve_entry(
+        self,
+        now: datetime | None = None,
+        *,
+        unrealized_pnl: float = 0.0,
+        estimated_exit_costs: float = 0.0,
+    ) -> bool:
         if self._kill_switch is not None and self._kill_switch.is_engaged():
             self.state.halt_reason = HaltReason.KILL_SWITCH
             return False
-        return self._checker.can_open(self.state, now)
+        return self._checker.can_open(
+            self.state,
+            now,
+            unrealized_pnl=unrealized_pnl,
+            estimated_exit_costs=estimated_exit_costs,
+        )
 
     def size_position(
         self,
@@ -162,22 +174,60 @@ class RiskManager:
         data_timestamp: datetime | None = None,
         wall_clock_now: datetime | None = None,
         candle_volume: int | None = None,
+        unrealized_pnl: float = 0.0,
+        estimated_exit_costs: float = 0.0,
+        pending_order_notional: float = 0.0,
+        is_risk_reducing: bool = False,
+        is_opening: bool = False,
+        recent_order_timestamps: Sequence[datetime] | None = None,
+        correlated_exposure_notional: float = 0.0,
     ) -> OrderCheckResult:
-        """Validate a prospective order against exposure, liquidity, and data-age limits.
+        """Validate a prospective order against exposure, liquidity, loss, and data-age limits.
 
-        Risk-reducing SELL orders are always approved (when qty > 0 and price > 0)
+        Risk-reducing orders (SELL closing long, or BUY covering short with
+        ``is_risk_reducing=True``) are always approved (when qty > 0 and price > 0)
         so open positions are never trapped during halts or kill-switch events.
+        New SHORT entries pass ``is_opening=True`` so every risk cap & KillSwitch applies.
         """
-        if quantity <= 0 or price <= 0:
+        if quantity <= 0 or not math.isfinite(price) or price <= 0:
             return OrderCheckResult(False, 0, reason="invalid_order_params")
 
-        if side.upper() == "SELL":
+        limits = self._checker.limits
+        positions = open_positions or {}
+        existing_pos = positions.get(instrument_token)
+        existing_side = str(
+            existing_pos.get("side", "LONG")
+            if isinstance(existing_pos, Mapping)
+            else getattr(existing_pos, "side", "LONG")
+        ).upper() if existing_pos is not None else "LONG"
+        existing_qty = _pos_qty(existing_pos) if existing_pos is not None else 0
+        side_up = side.upper()
+        reduces_existing = (not is_opening) and (
+            is_risk_reducing
+            or (side_up == "SELL" and existing_side != "SHORT")
+            or (existing_qty > 0 and side_up == "BUY" and existing_side == "SHORT")
+        )
+        if reduces_existing:
+            if limits.max_order_quantity > 0 and quantity > limits.max_order_quantity:
+                return OrderCheckResult(
+                    True,
+                    limits.max_order_quantity,
+                    warnings=("clamped:max_order_quantity",),
+                )
             return OrderCheckResult(True, quantity)
 
-        if not self.approve_entry(now=now):
+        if not self.approve_entry(
+            now=now,
+            unrealized_pnl=unrealized_pnl,
+            estimated_exit_costs=estimated_exit_costs,
+        ):
             return OrderCheckResult(False, 0, reason=self.state.halt_reason.value)
-
-        limits = self._checker.limits
+        if limits.max_orders_per_minute > 0 and recent_order_timestamps is not None:
+            ref_ts = _as_utc(now or wall_clock_now or datetime.now(UTC))
+            cutoff = ref_ts - timedelta(seconds=60)
+            recent_count = sum(1 for t in recent_order_timestamps if _as_utc(t) >= cutoff)
+            if recent_count >= limits.max_orders_per_minute:
+                return OrderCheckResult(False, 0, reason="order_rate_limit")
         if limits.max_data_age_seconds > 0 and data_timestamp is not None:
             ref_clock = _as_utc(wall_clock_now or datetime.now(UTC))
             age_sec = (ref_clock - _as_utc(data_timestamp)).total_seconds()
@@ -223,6 +273,15 @@ class RiskManager:
 
         positions = open_positions or {}
         mark_map = marks or {}
+        active_pos_count = sum(1 for p in positions.values() if _pos_qty(p) > 0)
+        existing_pos = positions.get(instrument_token)
+        existing_qty = _pos_qty(existing_pos) if existing_pos is not None else 0
+        if (
+            limits.max_open_positions > 0
+            and existing_qty <= 0
+            and active_pos_count >= limits.max_open_positions
+        ):
+            return OrderCheckResult(False, 0, reason=HaltReason.MAX_OPEN_POSITIONS.value)
 
         # Single-position exposure limit.
         if 0 < limits.max_position_exposure_pct < 100.0:
@@ -239,12 +298,12 @@ class RiskManager:
                 warnings.append("clamped:max_position_exposure")
                 binding_reason = "max_position_exposure"
 
-        # Total portfolio capital allocation limit.
+        # Total portfolio capital allocation limit (incl. pending orders).
         if 0 < limits.max_capital_allocation_pct < 100.0:
             total_notional = sum(
                 max(0.0, _pos_qty(p) * mark_map.get(tok, _pos_entry_price(p) or price))
                 for tok, p in positions.items()
-            )
+            ) + max(0.0, pending_order_notional)
             max_alloc = eff_equity * (limits.max_capital_allocation_pct / 100.0)
             remaining = max(0.0, max_alloc - total_notional)
             cap_qty = int((remaining + 1e-9) // price)
@@ -252,6 +311,19 @@ class RiskManager:
                 approved_qty = cap_qty
                 warnings.append("clamped:max_capital_allocation")
                 binding_reason = "max_capital_allocation"
+
+        # Correlation cluster exposure limit (optional).
+        if (
+            0 < limits.max_correlation_cluster_exposure_pct < 100.0
+            and correlated_exposure_notional > 0
+        ):
+            max_corr = eff_equity * (limits.max_correlation_cluster_exposure_pct / 100.0)
+            remaining = max(0.0, max_corr - correlated_exposure_notional)
+            cap_qty = int((remaining + 1e-9) // price)
+            if cap_qty < approved_qty:
+                approved_qty = cap_qty
+                warnings.append("clamped:max_correlation_cluster_exposure")
+                binding_reason = "max_correlation_cluster_exposure"
 
         # Sector exposure limit (if token belongs to a known sector).
         sector = self._sector_map.get(instrument_token)

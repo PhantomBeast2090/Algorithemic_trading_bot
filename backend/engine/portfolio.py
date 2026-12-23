@@ -17,6 +17,11 @@ class OpenPosition:
     entry_price: float
     stop_price: float
     entry_cost: float = 0.0
+    side: str = "LONG"  # "LONG" or "SHORT"
+
+    @property
+    def is_short(self) -> bool:
+        return self.side.upper() == "SHORT"
 
 
 @dataclass(slots=True)
@@ -60,8 +65,12 @@ class Portfolio:
         _validate_non_negative(position.stop_price, "stop_price")
         _validate_non_negative(position.entry_cost, "position.entry_cost")
         _validate_non_negative(cost, "cost")
+        side = position.side.upper()
+        if side not in {"LONG", "SHORT"}:
+            raise ValueError(f"side must be LONG or SHORT, got {position.side}")
 
         total_entry_cost = position.entry_cost + cost
+        # For both LONG purchase and collateralized SHORT margin, lock notional + fee.
         self.cash -= position.entry_price * position.quantity + cost
         self.positions[position.instrument_token] = OpenPosition(
             instrument_token=position.instrument_token,
@@ -69,6 +78,7 @@ class Portfolio:
             entry_price=position.entry_price,
             stop_price=position.stop_price,
             entry_cost=total_entry_cost,
+            side=side,
         )
 
     def add_to_position(
@@ -79,6 +89,7 @@ class Portfolio:
         cost: float = 0.0,
         *,
         stop_price: float | None = None,
+        side: str = "LONG",
     ) -> OpenPosition:
         """Open a new position or scale into an existing one with weighted average entry."""
         _validate_positive(quantity, "quantity")
@@ -86,6 +97,9 @@ class Portfolio:
         _validate_non_negative(cost, "cost")
         if stop_price is not None:
             _validate_non_negative(stop_price, "stop_price")
+        norm_side = side.upper()
+        if norm_side not in {"LONG", "SHORT"}:
+            raise ValueError(f"side must be LONG or SHORT, got {side}")
 
         pos = self.positions.get(token)
         if pos is None:
@@ -94,9 +108,14 @@ class Portfolio:
                 quantity=quantity,
                 entry_price=price,
                 stop_price=stop_price or 0.0,
+                side=norm_side,
             )
             self.open(new_pos, cost=cost)
             return self.positions[token]
+        if pos.side.upper() != norm_side:
+            raise ValueError(
+                f"Cannot scale {norm_side} into existing {pos.side} position for {token}"
+            )
 
         new_qty = pos.quantity + quantity
         weighted_entry = (pos.entry_price * pos.quantity + price * quantity) / new_qty
@@ -115,16 +134,20 @@ class Portfolio:
         pos = self.positions[token]
         _validate_positive(quantity, "quantity")
         if quantity > pos.quantity:
-            raise ValueError(
-                f"Cannot close {quantity} shares of {token}; only {pos.quantity} open"
-            )
+            raise ValueError(f"Cannot close {quantity} shares of {token}; only {pos.quantity} open")
         _validate_positive(exit_price, "exit_price")
         _validate_non_negative(cost, "cost")
 
         allocated_entry_cost = pos.entry_cost * (quantity / pos.quantity)
-        proceeds = exit_price * quantity - cost
+        if pos.is_short:
+            # Collateral locked was entry_price * qty; return collateral + (entry - exit) * qty.
+            proceeds = (2.0 * pos.entry_price - exit_price) * quantity - cost
+            gross_pnl = (pos.entry_price - exit_price) * quantity
+        else:
+            proceeds = exit_price * quantity - cost
+            gross_pnl = (exit_price - pos.entry_price) * quantity
         self.cash += proceeds
-        pnl = (exit_price - pos.entry_price) * quantity - allocated_entry_cost - cost
+        pnl = gross_pnl - allocated_entry_cost - cost
         self.realized_pnl += pnl
 
         if quantity == pos.quantity:
@@ -141,23 +164,37 @@ class Portfolio:
 
     def gross_unrealized_pnl(self, marks: dict[str, float]) -> float:
         """Unrealized PnL before subtracting open entry transaction costs."""
-        return sum(
-            (marks.get(t, p.entry_price) - p.entry_price) * p.quantity
-            for t, p in self.positions.items()
-        )
+        total = 0.0
+        for t, p in self.positions.items():
+            mark = marks.get(t, p.entry_price)
+            if p.is_short:
+                total += (p.entry_price - mark) * p.quantity
+            else:
+                total += (mark - p.entry_price) * p.quantity
+        return total
 
     def unrealized_pnl(self, marks: dict[str, float]) -> float:
         """Net unrealized PnL after accounting for open entry transaction costs."""
-        return sum(
-            (marks.get(t, p.entry_price) - p.entry_price) * p.quantity - p.entry_cost
-            for t, p in self.positions.items()
-        )
+        total = 0.0
+        for t, p in self.positions.items():
+            mark = marks.get(t, p.entry_price)
+            gross = (
+                (p.entry_price - mark) * p.quantity
+                if p.is_short
+                else (mark - p.entry_price) * p.quantity
+            )
+            total += gross - p.entry_cost
+        return total
 
     def equity(self, marks: dict[str, float]) -> float:
-        """Total equity = cash + marked value of open positions."""
-        holdings = sum(
-            marks.get(t, p.entry_price) * p.quantity for t, p in self.positions.items()
-        )
+        """Total equity = cash + marked collateralized value of open LONG/SHORT positions."""
+        holdings = 0.0
+        for t, p in self.positions.items():
+            mark = marks.get(t, p.entry_price)
+            if p.is_short:
+                holdings += (2.0 * p.entry_price - mark) * p.quantity
+            else:
+                holdings += mark * p.quantity
         return self.cash + holdings
 
     def reconcile(
@@ -187,6 +224,7 @@ class Portfolio:
                     "entry_price": p.entry_price,
                     "stop_price": p.stop_price,
                     "entry_cost": p.entry_cost,
+                    "side": p.side,
                 }
                 for t, p in self.positions.items()
             },
@@ -204,6 +242,7 @@ class Portfolio:
                     entry_price=_num(p["entry_price"]),
                     stop_price=_num(p["stop_price"]),
                     entry_cost=_num(p.get("entry_cost", 0.0)),
+                    side=str(p.get("side", "LONG")).upper(),
                 )
         return cls(
             starting_cash=_num(data["starting_cash"]),
