@@ -302,8 +302,314 @@ Structured engineering log tracking every phase and increment.
 ### 8. Remaining tasks
 - Accumulate extended multi-day Upstox Sandbox CNC rebalance sessions and point-in-time historical constituent filters before considering human-approved limited real-capital pilot.
 
+---
 
+## Entry 9 — Phase 0 Master Repository & Architecture Audit (`2026-12-17`)
 
+### 1. What was investigated
+- Conducted a non-destructive end-to-end audit of the entire codebase (`26,370` source lines across `agents/`, `backend/`, `backtesting/`, `broker/`, `risk/`, `strategies/`, `ml/`, `database/`, `configs/`, `tests/`), local environment (`arm64`, `8.0 GB` RAM, Python `3.11.15`, installed pip dependencies), live Dec 17 CNC sandbox runner (`task-1584`, `portfolio_live_2026-12-17.log`, `.state/portfolio_state.json`, `.state/portfolio_order_journal.json`), and historical Dec 16 state (`.state/engine_state.json`).
+- Evaluated feasible lightweight CPU/pretrained ML architectures (`scikit-learn`, `LightGBM`, `XGBoost`, `CatBoost`, `hmmlearn`/`ruptures`, `Chronos-Bolt`, `TimesFM`, `TabPFN`) specifically under the 8.0 GB unified-memory MacBook constraint.
 
+### 2. What was confirmed
+- Core deterministic foundations (leak-free backtesters, Upstox MIS/CNC cost schedules, `OrderManager` idempotency + zero-price fill validation, `Portfolio` double-entry accounting reconciling to `diff=0.000000` on Dec 17, `KillSwitch`, `LiveApprovalManager`, and `backend/dashboard` live UI) are solid and should be retained.
+- All 76 `NIFTY75_UNIVERSE` equities + `GOLDBEES.NS` (`77` tokens) map cleanly to verified Upstox `NSE_EQ|<ISIN>` keys; `NIFTY50_UNIVERSE` contains 47 symbols (missing 3 due to 10y data depth; survivorship bias disclosed).
+- Three major architectural gaps prevent autonomous quantitative intelligence today: (1) disconnected subsystems (intraday vs CNC vs CLI-only batch Phase-4 agents), (2) CNC planner/runner risk bypass (`CRIT-001..003`: no `validate_order()` or `sector_map`, resulting in 54.2% banking concentration on Dec 17; `eval_bar_index=0` restart bug; zero intraday kill-switch/reconciler checks in `monitor_portfolio_session`), and (3) zero continuous `asyncio` event loops, zero `ml/` models or calibration packages installed, and no persistent `PositionThesis` / pre-outcome prediction attribution loop.
 
+### 3. Documentation Deliverables Created (Zero Code Changes)
+- `docs/MASTER_ARCHITECTURE_AUDIT.md`
+- `docs/EXISTING_CAPABILITIES.md`
+- `docs/ARCHITECTURAL_GAPS.md`
+- `docs/CRITICAL_BUG_REGISTER.md` (`CRIT-001` through `CRIT-014`)
+- `docs/TRANSFORMATION_ROADMAP.md` (Phases 1–7)
+- `docs/DEVELOPMENT_LOG.md` (this entry)
 
+---
+
+## Entry 10 — Phase 1 Reliable Quantitative Foundation (`2026-12-17`)
+
+### 1. What was implemented
+- **Risk & Sector Integrity (`CRIT-001`, `CRIT-008`):** Added full 77-token `NSE_SYMBOL_TO_SECTOR` + `UPSTOX_TOKEN_TO_NSE_SYMBOL` + `resolve_nse_symbol` + `resolve_sector` in `strategies/portfolio/base.py`; hardened `RiskManager.validate_order()` (`NaN`/zero price guard, `max_open_positions` check, `max_order_quantity` clamp on SELL while keeping protective SELL exits unblocked); made `RiskManager.validate_order()` mandatory on every BUY & SELL leg in both `PortfolioRebalancePlanner` and `execute_rebalance_plan()`; added `token_normalizer` to `PositionReconciler` so Yahoo-keyed CNC portfolios reconcile cleanly against Upstox-ISIN-keyed `OrderManager` journals.
+- **Data Provenance, Batching & Freshness (`CRIT-005`, `CRIT-006`, `CRIT-009`):** Built `backend/marketdata/hub.py` (`DataTier`, `ValidatedQuote`, `QuoteBatchResult`, `MarketDataHub`, `LiveMarketDataHub`) using chunked batched `broker.get_quotes()` (50 tokens/request), extracting real `yfinance` `1m` timestamps, and strictly rejecting stale/missing/`NaN`/zero prices from executable `valid_marks`. Added `UniverseMetadata` / `get_universe_metadata()` explicitly disclosing actual constituent counts (`47/50`) and survivorship bias.
+- **Restart Persistence, Decision Idempotency, Reallocation & Protective Live Monitoring (`CRIT-002`, `CRIT-003`, `CRIT-004`, `CRIT-010`):** Added atomic `PortfolioMetadataStore` (`.state/portfolio_meta.json`) + `compute_effective_eval_bar_index()` so mid-cycle restarts do not trigger unintended full rebalances; upgraded idempotency keys to `cnc-{date}-{plan_id}-{sym}-{side}`; implemented risk-compliant cash reallocation for stranded `zero_integer_qty` budgets; integrated `KillSwitch` flatten, trailing/fixed protective stops, crash-regime/drawdown exits, and periodic ledger reconciliation into `monitor_portfolio_session()`.
+- **Phase 2+ Foundation Contracts:** Implemented 25-field `TradeDecisionRecord`, `DecisionAction`, `EventEnvelope`, `EventBus` & `KnowledgeStore` protocols (`agents/contracts.py`), WAL-mode `SQLiteKnowledgeStore` (`database/store.py`), and atomic `ModelRegistry` (`ml/registry.py`).
+
+### 2. Files created or modified
+- Created: `backend/marketdata/hub.py`, `agents/contracts.py`, `database/store.py`, `ml/registry.py`, `tests/test_phase1_foundation.py`.
+- Modified: `strategies/portfolio/{base.py,__init__.py}`, `risk/manager.py`, `backend/marketdata/base.py`, `backend/engine/{order_manager.py,reconciler.py,rebalance_planner.py,portfolio_runner.py}`, `backend/cli.py`, `database/__init__.py`, `ml/__init__.py`, `dashboard/README.md`, `docs/{CRITICAL_BUG_REGISTER.md,DEVELOPMENT_LOG.md}`.
+
+### 3. Tests executed & results
+- `.venv/bin/ruff check agents backend backtesting broker database ml risk strategies tests` -> `All checks passed!`
+- `.venv/bin/mypy agents backend backtesting broker database ml risk strategies` -> `Success: no issues found in 88 source files`
+- `.venv/bin/pytest -q` -> **213 passed** (`81%` overall statement coverage; 205 existing tests + 8 new offline Phase 1 regression tests).
+
+### 4. Remaining risks before Phase 2
+1. **Unwired WebSocket Streaming (`CRIT-007`):** `UpstoxLiveProvider` still requires a concrete Upstox Market Data v3 WebSocket/protobuf connector for sub-second streaming; Phase 1 polls batched `get_quotes()` with `yfinance_1m_live` fallback when OAuth data token is expired.
+2. **Running Pre-Fix Daemon (`task-1584`) & Dec 17 State:** The live process launched at `11:56 IST` continues executing under pre-Phase-1 in-memory code until restarted cleanly next session.
+3. **Static Constituents (`CRIT-009`):** `NIFTY50_UNIVERSE` (47/50) and `NIFTY75_UNIVERSE` (76) remain static survivorship-biased lists until point-in-time constituent governance & broader discovery are built in Phase 3.
+4. **Separated Intraday vs. CNC Capital Ledgers (`CRIT-008` partial):** Both portfolios reconcile cleanly against their own journals, but a global cross-engine equity lock across `.state/engine_state.json` and `.state/portfolio_state.json` is deferred to Phase 2/5.
+5. **Dual Regime Classifiers (`CRIT-011`) & No Live ML (`CRIT-013`):** Intraday vs. CNC macro regime classifiers are not yet unified probabilistically, and Phase 4 CPU models are not yet installed/evaluated.
+
+---
+
+## Entry 11 — Phase 2: Continuous Event-Driven Intelligence Infrastructure & Loops A–B
+
+**Date:** 2026-12-17  
+**Scope:** Continuous `asyncio` + SQLite WAL event bus & supervisor, unified DataHub with Upstox v3 binary protobuf WebSocket streaming (Loop A), persistent 7-regime `MarketState` & `ContinuousMarketIntelligenceAgent` (Loop B), read-only dashboard integration, CLI `intelligence-run`, verification suite, and architecture specifications.
+
+### 1. What was implemented
+- **Persistent Event Runtime (`backend/runtime/`):** Implemented `EventType` (19 typed events across Loop A, Loop B, and runtime supervision), `EventPriority`, and `build_event()` in `backend/runtime/events.py`; priority-ordered, deduplicating, TTL-enforcing, WAL-recovered `AsyncEventBus` with isolated per-handler timeouts & `DEAD_LETTER`/`AGENT_ERROR` handling in `backend/runtime/bus.py`; and `IntelligenceRuntime` concurrent loop supervisor with exponential backoff restarts and SQLite heartbeats in `backend/runtime/coordinator.py`.
+- **SQLite WAL Store Extensions (`database/store.py`):** Preserved `trade_decisions` and added backward-compatible `event_log` status columns (`status`, `attempts`, `last_error`, priority/dedup indexes) plus `market_state_snapshots`, `agent_health`, and `data_source_health` tables.
+- **Unified DataHub & Upstox v3 Streaming (`backend/marketdata/`, `backend/runtime/data_loop.py`):** Added pure-Python wire codec `upstox_v3_proto.py` (`FeedResponse`, `Feed`, `LTPC`, `FullFeed`, `MarketFullFeed`, `IndexFullFeed`, `OHLC`), `UpstoxV3WebSocketConnector` (`/v3/feed/market-data-feed/authorize` single-use URI refresh & exponential-backoff reconnect) + timestamp-preserving `_decode` in `upstox_live.py`, `NSE_SECTOR_INDICES` / `DataSourceHealth` / `MarketObservationBundle` / `fetch_historical_ohlcv` / `fetch_live_candles` / `fetch_market_observation` in `hub.py`, and `DataAcquisitionLoop` (Loop A) with optional WS `CandleAggregator.add_tick` streaming and health transition events.
+- **Evolving `MarketState` & Loop B Agent (`agents/market_state.py`, `agents/continuous_market_intel.py`):** Implemented 7-regime probabilistic `MarketState` (`PROBABILITY_REGIMES`), benchmark trend, `10d/20d/63d` volatility + CUSUM change-point detector, universe breadth, 10-sector RS & rotation detector, `20d/63d` pairwise + equity-gold correlation breakdown detector, liquidity contraction metrics, EMA-blended softmax regime probabilities, Shannon entropy uncertainty, stateful `MarketHypothesis` lifecycle, and delta event emission (`MARKET_REGIME_CHANGED`, `VOLATILITY_EXPANSION_DETECTED`, `BREADTH_DETERIORATION`, `SECTOR_ROTATION_DETECTED`, `CORRELATION_BREAKDOWN`, `LIQUIDITY_DETERIORATION`, `MARKET_ANOMALY_DETECTED`, `MARKET_OBSERVATION_UPDATED`).
+- **Read-Only Dashboard & CLI (`backend/dashboard/`, `backend/cli.py`):** Added `DashboardDataService.get_intelligence()`, `GET /api/intelligence`, read-only UI panel ("Continuous Market Intelligence (Loops A & B)"), `--knowledge-db` dashboard option, and `upshot intelligence-run` CLI command.
+- **Safeguards Preserved:** `UPSTOX_SANDBOX=True`, zero autonomous orders in Phase 2, strictly read-only dashboard, no Kafka/Redis/Docker/heavy ML dependencies added, `.state/`, `.env`, `.memory/` preserved untouched.
+
+### 2. Files created or modified
+- Created: `agents/market_state.py`, `agents/continuous_market_intel.py`, `backend/runtime/{__init__.py,events.py,bus.py,coordinator.py,data_loop.py}`, `backend/marketdata/upstox_v3_proto.py`, `tests/test_phase2_intelligence.py`, `docs/{PHASE_2_INTELLIGENCE_ARCHITECTURE.md,EVENT_TAXONOMY.md,DATAHUB_SPEC.md,MARKET_STATE_SPEC.md,MARKET_INTELLIGENCE_AGENT.md}`.
+- Modified: `database/store.py`, `backend/marketdata/{upstox_live.py,hub.py}`, `backend/dashboard/{server.py,static/index.html}`, `backend/cli.py`, `docs/{CRITICAL_BUG_REGISTER.md,DEVELOPMENT_LOG.md}`.
+
+### 3. Tests, static checks & E2E verification executed
+- `.venv/bin/ruff check agents backend backtesting broker database ml risk strategies tests` -> `All checks passed!`
+- `.venv/bin/mypy agents backend backtesting broker database ml risk strategies` -> `Success: no issues found in 96 source files`
+- `.venv/bin/pytest --no-cov tests/test_phase2_intelligence.py -v` -> **6 passed** (event bus priority/dedup/expiry/isolation/restart recovery, Upstox v3 protobuf roundtrip & WS disconnect/reconnect, unified DataHub freshness/sector/health, Loop B delta taxonomy emission, full concurrent Loops A–B + subscriber + `/api/intelligence` E2E, and multi-bar historical replay).
+- `.venv/bin/pytest -q` -> **219 passed** (`82%` overall statement coverage; 213 prior tests + 6 Phase 2 tests).
+- Isolated temporary-DB E2E runtime run (`IntelligenceRuntime` + `DataAcquisitionLoop` + `ContinuousMarketIntelligenceAgent` + `DownstreamSubscriberAgent`): `STATE_V1` (`TRENDING_BULL`, `conf=0.937`) transitioned cleanly to `STATE_V2` (`ABNORMAL`, `conf=0.537`, `5` open hypotheses, `13` persisted events across `11` event types), with priority-ordered dispatch to subscriber (`prio=1` anomaly before `prio=2` regime/vol/corr before `prio=5` observation update).
+
+### 4. Remaining scope & Phase 3 readiness
+- Phase 3 (Opportunity Discovery Loop C, Stock & Asset Research Agent, Strategy Intelligence / competition across strategies, structured expected-value gating, point-in-time constituent governance) remains cleanly gated for the next phase.
+- Cross-ledger capital locking across `.state/engine_state.json` and `.state/portfolio_state.json` and Phase 4 CPU predictive ensembles remain deferred to Phases 4–5 as planned.
+
+---
+
+## Entry 12 — Phase 3: Autonomous Opportunity Discovery, Stock Research & Strategy Intelligence (Shadow Mode)
+
+**Date:** 2026-12-17  
+**Scope:** Loop C Opportunity Discovery, Stock Research Agent, Loop D Multi-Strategy Competition & Cross-Challenge Framework, Cost-Adjusted Expected-Value Gating, Event-Triggered Reassessment, Shadow Outcome Evaluation, Read-Only Dashboard `/api/opportunities`, `upshot shadow-run` CLI, Causal OOS Historical Replay & Phase 3 Specifications.
+
+### 1. What was implemented
+- **Phase 3 Contracts, Event Extensions & Phase 4 ML Hook (`agents/opportunity_contracts.py`, `backend/runtime/events.py`):** Defined finite-JSON contracts (`OpportunityCandidate`, `StockResearchDossier`, `StrategyHypothesisProposal`, `StrategyChallenge`, `StrategyCompetitionResult`, `ShadowOutcomeRecord`), Phase 4 CPU ML protocol (`PredictiveForecast`, `PredictorProtocol`), and 12 new `EventType` entries spanning Loop C, Stock Research, Loop D, Reassessment, and Shadow Outcomes.
+- **Persistent SQLite WAL Tables (`database/store.py`):** Added `opportunity_candidates`, `stock_research_dossiers`, `strategy_competitions`, and `shadow_outcomes` tables with query/persistence methods while preserving all Phase 1–2 data.
+- **Shared Quantitative Helpers (`agents/_quant_helpers.py`):** Extracted Wilder RSI, 63d log-price regression $R^2$, 20d efficiency ratio, ATR(14), Wilder ADX proxy, 63d correlation/beta, and exact Upstox CNC delivery round-trip cost + slippage estimator (`CostModel.upstox_delivery()`).
+- **Loop C Discovery (`agents/opportunity_discovery.py`):** Implemented `OpportunityDiscoveryAgent` evaluating 11 screening dimensions with explicit false-positive rejections (illiquidity, noisy low-$R^2$/low-efficiency/extreme-vol swings, overextended chasing, portfolio/sector caps, `ABNORMAL`/`OUTAGE`/`SHOCK` regimes, non-MR setups in `CONFIRMED_BEAR`) plus shift-triggered invalidation (`OPPORTUNITY_INVALIDATED`).
+- **Stock Research (`agents/stock_research.py`):** Implemented `StockResearchAgent` generating traceable quantitative dossiers, Upstox delivery round-trip fees + dynamic slippage, anomaly flags, explicit invalidation triggers, and single-pass targeted re-verification on `EVIDENCE_REQUESTED`.
+- **Loop D Strategy Competition (`agents/strategy_intelligence.py`):** Implemented 5 competing strategies (`momentum_continuation`, `breakout`, `mean_reversion`, `relative_strength`, `vol_adjusted_trend`), cross-strategy challenges (`STRATEGY_CHALLENGE_RAISED`), challenge-collapse withdrawal (`STRATEGY_HYPOTHESIS_WITHDRAWN`), Upstox cost-adjusted EV & risk-reward shadow gating emitting 25-field `TradeDecisionRecord` (`SHADOW_CNC_PROPOSAL`), and live event/price reassessment (`REASSESSMENT_TRIGGERED`).
+- **Shadow Evaluator & Causal OOS Replay (`agents/shadow_evaluator.py`):** Implemented `ShadowOutcomeEvaluator`, `summarize_shadow_outcomes()`, and strictly causal bar-by-bar `run_phase3_historical_replay()`.
+- **Dashboard & CLI (`backend/dashboard/{server.py,static/index.html}`, `backend/cli.py`):** Extended `/api/intelligence`, added read-only `GET /api/opportunities` and UI panel ("Opportunity Discovery, Stock Research & Strategy Competition (Loops C & D)"), and added `upshot shadow-run`.
+
+### 2. Files created or modified
+- Created: `agents/{_quant_helpers.py,opportunity_contracts.py,opportunity_discovery.py,stock_research.py,strategy_intelligence.py,shadow_evaluator.py}`, `tests/test_phase3_intelligence.py`, `docs/{PHASE_3_STRATEGY_INTELLIGENCE.md,OPPORTUNITY_AND_RESEARCH_SPEC.md,STRATEGY_COMPETITION_SPEC.md}`.
+- Modified: `backend/runtime/events.py`, `database/store.py`, `backend/dashboard/{server.py,static/index.html}`, `backend/cli.py`, `docs/{EVENT_TAXONOMY.md,CRITICAL_BUG_REGISTER.md,DEVELOPMENT_LOG.md}`.
+
+### 3. Live shadow demo, real NSE OOS replay & test results
+- **Live Market Data NSE Shadow Demo (2026-12-17 14:15 IST, isolated temp DB, zero broker orders):** `yfinance_1m_live` `HEALTHY` (`100.0%` fresh), `MarketState=TRENDING_BULL` (`93.7%` conf, Nifty `25633.60`, `+1.61%/21d`). Scanned 8 stocks -> rejected 2 (`ITC.NS` noisy eff=0.04, `RELIANCE.NS` no validated setup `RS=-10.8%`), researched 6 -> 3 risk-reward rejections (`INFY.NS`, `LT.NS`, `TCS.NS` with R:R 0.90–1.00 < 1.20), 3 shadow BUY proposals (`HDFCBANK.NS` `momentum_continuation` `+8.66%` net R:R 2.59; `ICICIBANK.NS` `momentum_continuation` `+6.77%` net R:R 1.86; `SUNPHARMA.NS` `relative_strength` `+7.11%` net R:R 1.60).
+- **Real NSE Causal Historical OOS Replay (`2026-05-07` to `2026-10-29`, 10 NSE stocks, 150 warmup / 25 OOS steps):** `432` candidate rejections, `28` discovered, `30` dossiers, `26` competitions (`24` shadow rejections, `2` shadow BUYs + `2` invalidated on reassessment; `1` win `mean_reversion` `+₹453.73`, `1` loss `momentum_continuation` `-₹460.45`; net P&L `-₹6.72`, PF `0.985`, `determinism_sha256="304751cd8f439984"`).
+- **Phase 3 Unit & Integration Tests (`tests/test_phase3_intelligence.py`):** **7 passed in 1.35s**.
+- **Static Checks & Full Regression Suite:** Verified clean post-edit via `ruff check`, `mypy`, and full `pytest` (`226 passed`).
+
+### 4. Remaining scope before Phase 4
+- Phase 3 operates deterministically on statistical baselines strictly in shadow mode (`SHADOW_CNC_PROPOSAL`); lightweight CPU ML forecasting models (`PredictorProtocol`), ensemble calibration, portfolio-level optimization (`Loop F`), and autonomous adaptation (`Loop J`) belong to **Phases 4–6**.
+- Static constituent universe survivorship disclosure (`CRIT-009`) remains documented cleanly across CLI & discovery metadata.
+
+---
+
+## Entry 13 — Phase 3.5: Quantitative Validation, Calibration & Edge Verification
+
+**Date:** 2026-12-17  
+**Scope:** End-to-end leakage/execution audit, structural defect remediation (`DEFECT-3.5-01` – `DEFECT-3.5-08`), multi-year causal OOS validation engine (`agents/validation_framework.py`), 4.19-year 30-stock NSE empirical study, calibration & rejection counterfactual audits, read-only `/api/validation` dashboard integration, 5 Phase 3.5 reports, and verification suite.
+
+### 1. What was audited, fixed & built
+- **Structural Execution & Accounting Fixes (`agents/_quant_helpers.py`, `agents/opportunity_contracts.py`, `agents/strategy_intelligence.py`, `agents/shadow_evaluator.py`):** Separated `target_return_pct` from probability-weighted `expected_gross_return_pct` across all 5 strategies; implemented causal next-bar open fills, multi-bar intermediate traversal, gap-open stop execution, conservative stop-before-target tiebreak, per-trade slippage honoring, non-overlapping symbol guard (`DecisionAction.HOLD`), same-IST-day `series_with_live()` update, and full `PROPOSED -> ACTIVE -> CLOSED / INVALIDATED / EXPIRED` lifecycle + `evidence_snapshot`.
+- **Historical Validation & Calibration Framework (`agents/validation_framework.py`):** Built `run_comprehensive_validation()`, `compute_strategy_metrics()`, and `compute_calibration_report()` evaluating collective + 5 independent strategies across rolling windows, regimes, sectors, holding horizons (`5d/10d/20d/30d`), cost multipliers (`0.5x..2.0x`), 2,000-run Monte Carlo CIs, strategy Jaccard overlap & correlation matrices, challenge effectiveness, non-overlapping rejection/WAIT counterfactuals, and Nifty/random baselines.
+- **Read-Only Dashboard Extension (`backend/dashboard/{server.py,static/index.html}`):** Added `GET /api/validation` (`DashboardConfig.validation_report_path`) and the "Phase 3.5 Quantitative Validation & Edge Verification" panel.
+
+### 2. Multi-Year Empirical Study & Verification Results
+- **4.19-Year Real NSE OOS Study (`2022-10-10` to `2026-12-17`, 30 Nifty 50 stocks, 206 weekly steps -> `.reports/phase3_5_validation.json`):**
+  - `6,180` candidate evaluations -> `1,214` dossiers -> `1,030` competitions -> `254` non-overlapping executed shadow BUYs (`102` wins / `152` losses; `82` expired; `0` invalidated).
+  - Collective outcomes: `+0.514%` mean gross, **`-0.386%` mean net** (`95% CI [-1.015%, +0.223%]`), PF `0.851`, Sharpe `-0.606`, Max DD `24.40%`, Total Net P&L `-₹11,206.20` (`₹28,889.42` Upstox delivery + slippage costs), MC `P(profit)=13.3%`, trailing Nifty 50 (`+48.77%`, Sharpe `0.825`), Equal-Weight Universe (`+72.08%`), and Random 20d Entries (`+0.378%` net).
+  - Challenge effectiveness proved strong (`+0.425%` net on `74` unchallenged BUYs vs. `-0.719%` net on `180` challenged BUYs); heuristic confidence terciles failed monotonicity (`HIGH` earned `-0.483%`, `36.05%` win vs. `MID` `-0.123%`, `45.24%` win).
+  - **Determinism verified:** Independent slice reruns matched SHA-256 `5a374b9dbcc881fa` identically; full 5-year hash `3001d03d468a6e56`.
+  - **Final Empirical Verdict:** **`B. No reliable evidence of an edge yet.`** (Zero thresholds tuned on OOS data; P0–P2 pre-Phase-4 fixes documented in `docs/PHASE_3_5_RECOMMENDATIONS.md`).
+- **Tests & Static Checks:** `tests/test_phase3_5_validation.py` (**5 passed**), full `pytest` (**231 passed**), `ruff check` (`All checks passed!`), `mypy` (`Success: no issues found in 103 source files`).
+
+### 3. Files created or modified
+- Created: `agents/validation_framework.py`, `tests/test_phase3_5_validation.py`, `.reports/phase3_5_validation.json`, `docs/{DATA_LEAKAGE_AUDIT.md,PREDICTION_CALIBRATION_REPORT.md,STRATEGY_PERFORMANCE_REPORT.md,PHASE_3_5_VALIDATION_REPORT.md,PHASE_3_5_RECOMMENDATIONS.md}`.
+- Modified: `agents/{_quant_helpers.py,opportunity_contracts.py,opportunity_discovery.py,stock_research.py,strategy_intelligence.py,shadow_evaluator.py}`, `backend/dashboard/{server.py,static/index.html}`, `tests/test_phase3_intelligence.py`, `docs/{CRITICAL_BUG_REGISTER.md,DEVELOPMENT_LOG.md}`.
+
+---
+
+## Entry 14 — Phase 3.6: Structural Repair, Decision Quality & Independent Revalidation
+
+**Date:** 2026-12-17  
+**Baseline Git Commit Recorded:** `ab75098b69526d9c1aa2783f9d3df4a1ecd6771d` (Phase 3.5 ref hash `3001d03d468a6e56`; frozen dataset hash `2e11d5bd185afb18` `<= 2026-12-16`)  
+**Scope:** Immutable baseline preservation, 6-action cross-strategy challenge enforcement, causal entry timing (`WAIT` on chases), 7-substate regime intelligence, CNC trade economics (`₹25k` slots / `30d` holds / causal ATR trailing stops), pure-NumPy probability calibration, strict chronological `TRAIN / VALIDATION / UNTOUCHED HOLDOUT` 6-way ablation harness, read-only dashboard `/api/validation/phase36`, 8 reports, and verification tests.
+
+### 1. What was built
+- **Composable Structural Policies & Contracts (`agents/structural_policy.py`, `agents/market_state.py`, `agents/opportunity_contracts.py`):** Added `ChallengePolicyAction`, `StructuralPolicyConfig` presets (`A`–`F`), `ChallengePolicyDecision`, `MarketState.regime_substate` / `trend_persistence` / `sector_dispersion_pct`, dossier entry-timing metrics, competition consensus tracking, and `ShadowOutcomeRecord` trailing-stop fields with 100% backward compatibility.
+- **Loops B–D & Shadow Repairs (`agents/continuous_market_intel.py`, `agents/opportunity_discovery.py`, `agents/stock_research.py`, `agents/strategy_intelligence.py`, `agents/shadow_evaluator.py`):** Implemented 7 market substates + reduced EMA inertia (`0.35 -> 0.15`), MR shock-recovery allowance, structured `evaluate_challenge_policy()`, `_check_entry_timing()` modes, RS vs. momentum role differentiation (`0.716 -> 0.281` Jaccard overlap), `₹25k` / `30d` / `2.5x ATR` CNC economics, and strictly next-bar causal ATR trailing stops.
+- **Pure-NumPy Calibration (`agents/calibration.py`):** Implemented `PlattCalibrator`, `LogisticProbabilityCalibrator`, `IsotonicCalibrator` (PAVA), `StratRegimeShrinkageCalibrator`, `FrozenProbabilityCalibrator`, and `compute_probability_calibration_metrics()` (`None` Brier on `n=0`).
+- **Chronological Split & Ablation Harness (`agents/phase3_6_validation.py`):** Froze `.reports/phase3_6_frozen_dataset.json`, ran `A`–`F` + entry-mode + lot-cost + calibration comparisons across `TRAIN (2022-10..2024-06)`, `VALIDATION (2024-07..2025-06)`, and `UNTOUCHED HOLDOUT (2025-07..2026-12)` (`-> .reports/phase3_6_validation.json`).
+- **Read-Only Dashboard & Regression Tests (`backend/dashboard/{server.py,static/index.html}`, `tests/test_phase3_6_structural.py`):** Added `GET /api/validation/phase36`, Phase 3.6 ablation comparison panel, and 6 comprehensive regression tests.
+
+### 2. Key empirical results & Final Decision
+- **Determinism verified:** `A_baseline` (`8d659d19884be207`), `F_combined` (`fd9337f246796f5b`).
+- **Individual structural impacts (`FULL` / `VAL` / `HOLDOUT`):** `A_baseline` (`255`: `-0.401%`, PF `0.844`, `-₹11,871`) vs. `E_economics_only` (`170`: `+0.274%`, PF `1.139`, `+₹12,468`, Holdout `-0.867%`), `C_entry_only` (`124`: `-0.073%`, MaxDD `10.75%`, Val `-0.775%`), `B_challenge_only` (`186`: `-0.462%`, vetoed RS laggards `-1.045%`), `D_regime_only` (`130`: `-0.646%`, ended 96% `TRENDING_BULL` bias), and `F_combined` (`10`: `+0.348%`, Holdout Brier **`0.2163`** vs baseline `0.3148`).
+- **Final Decision:** **`B. Improvements are inconclusive; further research is necessary.`** Zero structural variants delivered statistically significant Holdout gains over Baseline (`p >= 0.25`) or beat random 20d/30d entries (`+1.113%` / `+1.381%`), and honest probability calibration (`~47%–54%`) reduced post-cost `+0.75%`-EV qualifiers to `N = 10` (`1` Holdout). Paused prior to Phase 4.
+
+### 3. Verification
+- `.venv/bin/ruff check agents backend backtesting broker database ml risk strategies tests`
+- `.venv/bin/mypy agents backend backtesting broker database ml risk strategies`
+- `.venv/bin/pytest --no-cov tests/test_phase3_6_structural.py -v`
+- `.venv/bin/pytest --no-cov -o console_output_style=classic -r s`
+
+---
+
+## Entry 15 — Phase 3.7: Cross-Sectional Alpha Research & Strategy Hypothesis Redesign
+
+**Date:** 2026-12-17  
+**Dataset Fingerprint:** `6f1a5cb787887fc0` ([`.reports/phase3_7_research_dataset.json`](file:///Users/rakshanadithyaa/Documents/upshot_trade-main/.reports/phase3_7_research_dataset.json)) — `76` Nifty 75 stocks, `^NSEI`, `GOLDBEES.NS`, `9` NSE sector indices, `2,106` daily bars (`2016-12-15 .. 2025-06-30`; Holdout `> 2025-06-30` physically excluded & programmatically enforced)  
+**Deterministic Report Hash:** `d0341f08791a2d65` ([`.reports/phase3_7_alpha_research.json`](file:///Users/rakshanadithyaa/Documents/upshot_trade-main/.reports/phase3_7_alpha_research.json))
+
+### 1. What was built
+- **Research Contracts & Frozen Panel (`agents/alpha_research/contracts.py`, `agents/alpha_research/dataset.py`):** Implemented formal hypothesis specifications (`AlphaHypothesisSpec`), regime/horizon/portfolio evidence schemas, strict `<= 2025-06-30` Holdout lockout enforcement, split-boundary forward-return masking (`TRAIN 2018-01..2022-06` vs `VALIDATION 2022-07..2025-06`), causal LOO sector returns, causal 126d market betas, and 4-state causal regimes.
+- **12 Alpha Hypotheses + 5 Phase 3 Baselines (`agents/alpha_research/hypotheses.py`):** Implemented strictly causal vectorized scorers covering families A–J (`H01`–`H12`) and existing Phase 3 proxies (`B01`–`B05`).
+- **Overlap-Controlled Inference & CNC Cost Simulator (`agents/alpha_research/statistics.py`):** Built vectorized tie-aware `batch_spearman_rows()`, multi-offset non-overlapping IC, Bartlett Newey-West HAC, Benjamini-Hochberg FDR & Holm-Bonferroni controls, vectorized circular block bootstrap, and incremental-turnover `CostModel.upstox_delivery()` simulator (`₹15k`/`₹25k`/`₹50k` sensitivity + sector/market-neutral & L/S views).
+- **Factor Independence & Competition Layer (`agents/alpha_research/competition.py`, `agents/alpha_research/engine.py`, `backend/cli.py`):** Built $N_{\text{eff}}$ eigenvalue analysis, pairwise orthogonalization, `ResearchCompetitionEngine` preserving competing explanations & empirical counterfactuals, `classify_hypothesis()` pre-committed gate, and read-only `upshot alpha-research` CLI.
+- **Read-Only Dashboard & Tests (`backend/dashboard/{server.py,static/index.html}`, `tests/test_phase3_7_alpha_research.py`):** Added `GET /api/research/phase37`, Phase 3.7 registry/competition UI card, and 7 offline regression tests (Holdout lockout, zero-lookahead shock mutation across all 17 factors, split masking, statistics, incremental CNC cost math, LOO sector neutrality, determinism, CLI, and HTTP 200).
+
+### 2. Key empirical findings
+- **Classifications:** `PROMISING: 0` | `INCONCLUSIVE: 2` (`H03_RESID_MOM_CAPM_SEC`, `H07_REL_VOL_PARTICIPATION`) | `REJECTED: 15` (all 5 Phase 3 baselines + 10 candidates).
+- **Phase 3 Collinearity & Contrarian Decay:** `B01`–`B05` span only `2.181` effective factors vs `7.296` for `H01`–`H12`; all 4 Phase 3 momentum/breakout baselines (`B01`, `B02`, `B03`, `B05`) were contrarian-negative across both `TRAIN` and `VALIDATION` (`ALL_7.5Y`: `B03 = -0.0295 t=-2.56`, `B02 SecNeut = -0.0324 t=-2.75`).
+- **Statistical vs. Economic Gap (`H04`):** `H04_ST_REVERSAL_5D` achieved the strongest cross-sectional predictability in the study (`VAL 5d IC = +0.0350, t = +3.46, BH q = 0.0091`; `7.5Y SecNeut = +0.0321, t = +7.17`, `100%` positive sectors; `Gross = +141.05%` vs `EQW +109.23%`), yet `81.2%` 5-day turnover caused **`25.17%/yr` CNC delivery cost drag**, collapsing Net return to `+15.91%` (`-93.32%` vs EQW).
+- **Econometric Intercept Discovery (`H03`):** Including an in-sample intercept `[1, Mkt, SecLOO]` in 126d rolling OLS forced $\sum e_s \equiv 0$, turning `H03` into 10-day market+sector-neutralized reversal (`rho = +0.8116` vs `-ret_10d`, `TRAIN 20d q = 0.0174`, `7.5Y SecNeut = +0.0283 t = +3.33`, strong in `CHOPPY`/`STRESS`/`BEAR`). True zero-intercept / out-of-sample beta residual momentum remains untested for Phase 3.8.
+- **Competition Counterfactuals:** `MOM_VS_RESIDUAL` separated Unchallenged vs Challenged `H01` by `+0.418%` (`TRAIN`) and `+1.021%` (`VALIDATION`); `MOM_VS_BREADTH` separated `TRAIN` by `+1.334%` (`p = 0.049`).
+
+### 3. Verification
+- `.venv/bin/ruff check agents backend backtesting broker database ml risk strategies tests`
+- `.venv/bin/mypy agents backend backtesting broker database ml risk strategies`
+- `.venv/bin/pytest --no-cov tests/test_phase3_7_alpha_research.py -v`
+- `.venv/bin/pytest --no-cov -o console_output_style=classic -r s`
+
+---
+
+## Entry 16 — Phase 3.8: Alpha Refinement & Execution-Venue Separation Study
+
+**Date:** 2026-12-17  
+**Dataset Fingerprint:** `6f1a5cb787887fc0` (`<= 2025-06-30`, Phase 3.6 Final Holdout still strictly locked out)  
+**Deterministic Report Hash:** `38babe4150397627` ([`.reports/phase3_8_alpha_refinement.json`](file:///Users/rakshanadithyaa/Documents/upshot_trade-main/.reports/phase3_8_alpha_refinement.json))
+
+### 1. What was built
+- **Phase 3.8 Refinement Engine (`agents/alpha_research/refinement.py`):**
+  - Track 1 true drift-preserving residual momentum (`R01` 126d zero-intercept, `R02` prior-window OOS beta, `R03` 252d zero-intercept 12-1m), plus `R04`/`R05` slow-momentum + 5d pullback timing and `R09` 1d reversal intraday control.
+  - Track 2 composable incremental-cost CNC overlays (`raw_eqw`, `band_hysteresis` top-40% keep, `band_inv_vol` `[3%, 12%]` cap, `band_inv_vol_breadth_gold` 50% `GOLDBEES` defense with exact switching costs).
+  - Track 3 SEBI-compliant venue economics (`CNC_DELIVERY_25K`, `CNC_STATUTORY_FLOOR_100K`, `MIS_INTRADAY_1D_50K` `O[t+1]->C[t+1]`, `NSE_FO_FUTURES_600K`) + analytical break-even friction curves.
+- **CLI, Read-Only Dashboard & Tests (`backend/cli.py`, `backend/dashboard/{server.py,static/index.html}`, `tests/test_phase3_8_refinement.py`):** Added `upshot alpha-refine`, `GET /api/research/phase38`, Phase 3.8 dashboard tables, 4 reports in `docs/`, and 4 regression test suites.
+
+### 2. Key empirical results & Holdout Gate
+- **Intercept Fix Verified:** `R01`/`R02` correlation vs `ret_126d` `+0.799`/`+0.802` (`vs -ret_10d ~0.01`); `R03` vs `ret_252_21d` `+0.840` (`vs -ret_10d -0.016`), curing `H03`'s `+0.812` reversal identity.
+- **Track 1 & 2:** `R01`, `R02` (`6m`) rejected (`IC ~0.001`). `R03` (`12-1m`) beat `H01` across `TRAIN` (`+0.0362`), `VAL` (`+0.0248`), and `7.5Y` (`+0.0317`); `band_hysteresis` halved 30d turnover (`29.7% -> 15.9%`, `0.82%/yr` cost) lifting `R03` `VALIDATION` to **`+139.18%` (`+35.48%` ExEQW, `Sh=1.73`, all 5 offsets positive)** and `7.5Y` to **`+345.46%` (`+67.12%` ExEQW)**. `R04` (`+5d` timing) lifted `VAL_LATE` (`+4.02%` / `+6.57%` Ex). `R03`, `R04`, `R05` classified `INCONCLUSIVE` because raw IC fails BH-FDR (`q=0.767`) and `VAL_LATE` 30d IC flips `-0.0701`.
+- **Track 3:** `H04` (`5d`) breaks even at `5.6`/`12.4 bps` vs `34.61 bps` CNC statutory floor, and fails SEBI `MIS_1D` (`O->C` EQW is `-8.56`/`-4.48 bps/d`; `H04`/`R09` `L/S` net `-41.56`/`-38.09 bps/d` at `5 bps/side` slip) and `F&O` (`-1.13 bps` + margin barrier).
+- **Holdout Gate:** **`KEEP_HOLDOUT_LOCKED_NO_PROMISING_CNC_EDGE`** (`PROMISING = 0`). Phase 4 ML & Holdout remain locked.
+
+### 3. Verification
+- `.venv/bin/ruff check agents backend backtesting broker database ml risk strategies tests`
+- `.venv/bin/mypy agents backend backtesting broker database ml risk strategies`
+- `.venv/bin/pytest --no-cov tests/test_phase3_8_refinement.py -v`
+- `.venv/bin/pytest --no-cov -o console_output_style=classic -r s`
+
+---
+
+## Entry 17 — Phase 3.9: Orthogonal Non-Momentum Alpha Discovery & Empirical Audit (2026-12-18)
+
+### 1. Summary
+Built and executed an isolated, strictly causal non-momentum cross-sectional discovery suite against the sealed frozen NSE dataset (`6f1a5cb787887fc0`, cutoff `<= 2025-06-30T23:59:59+00:00`), verifying that Phase 3.6 Final Holdout remained 100% untouched (`holdout_locked_out=True`), with zero ML libraries added and `UPSTOX_SANDBOX=True` preserved:
+
+- **Core Research Module ([non_momentum.py](file:///Users/rakshanadithyaa/Documents/upshot_trade-main/agents/alpha_research/non_momentum.py)):**
+  - Implemented 8 strictly causal OHLCV anomalies (`N01_OVN_INTRADAY_DECOMP`, `N02_AMIHUD_ILLIQUIDITY`, `N03_SEASONAL_SAME_CAL_MONTH`, `N04_BETA_LOW_RISK_BAB`, `N05_RANGE_TAIL_IDIOSYNCRATIC`, `N06_CLV_VOLUME_FLOW`, `N07_VOLUME_STABILITY_TURNOVER`, `N08_IDIO_SKEW_REV`) with zero-volume/forward-fill guards (`valid_mask & volume > 0`) and cross-sectional z-scoring.
+  - Added two-stage orthogonalization vs `R03_NOINT_RESID_MOM_12_1` + `H12_LOW_VOL_QUALITY_TILT`, 12×12 rank-correlation & $N_{\text{eff}}$ eigenvalue diagnostics, CNC execution simulation (`raw_eqw`, `band_hysteresis`, `band_inv_vol`) with `10 bps/side` illiquidity slippage stress testing (`N02`) and `₹15k/₹25k/₹50k` slot sensitivity, and a strictly **TRAIN-only selected** orthogonal composite evaluated out-of-sample on `VALIDATION`.
+  - Embedded forensic size/survivorship decomposition (`audit_n02_size_survivorship`) exposing `N02`'s `+0.9431` correlation with `-log(rupee_vol)` and `92.27%` Nifty Next 50 tilt.
+  - Formally classified `N09_FUNDAMENTAL_QUALITY_ROA_ROE` and `N10_EARNINGS_SURPRISE_PEAD` as `REQUIRES_MORE_DATA` following live `yfinance` verification (`2–6` recent quarters `2025–2026`, zero `2018–2024` history, `earnings_dates` `ImportError`).
+- **CLI & Read-Only Dashboard Wiring:**
+  - Added `upshot alpha-nonmom` to [cli.py](file:///Users/rakshanadithyaa/Documents/upshot_trade-main/backend/cli.py).
+  - Added `GET /api/research/phase39` to [server.py](file:///Users/rakshanadithyaa/Documents/upshot_trade-main/backend/dashboard/server.py) and Phase 3.9 read-only UI table/KPIs to [index.html](file:///Users/rakshanadithyaa/Documents/upshot_trade-main/backend/dashboard/static/index.html).
+- **Reports & Offline Tests:**
+  - Generated deterministic JSON report [phase3_9_non_momentum.json](file:///Users/rakshanadithyaa/Documents/upshot_trade-main/.reports/phase3_9_non_momentum.json) (`output_sha256 = 312ffab897c7f67a`), [PHASE_3_9_NON_MOMENTUM_REPORT.md](file:///Users/rakshanadithyaa/Documents/upshot_trade-main/docs/PHASE_3_9_NON_MOMENTUM_REPORT.md), [ORTHOGONAL_FACTOR_EVALUATION.md](file:///Users/rakshanadithyaa/Documents/upshot_trade-main/docs/ORTHOGONAL_FACTOR_EVALUATION.md), and [FUNDAMENTAL_DATA_AUDIT.md](file:///Users/rakshanadithyaa/Documents/upshot_trade-main/docs/FUNDAMENTAL_DATA_AUDIT.md).
+  - Added [test_phase3_9_non_momentum.py](file:///Users/rakshanadithyaa/Documents/upshot_trade-main/tests/test_phase3_9_non_momentum.py) (4 offline tests).
+
+### 2. Canonical Empirical Findings (`output_sha256 = 312ffab897c7f67a`)
+- **Status Counts (`N = 10`):** `PROMISING = 0`, `INCONCLUSIVE = 1` (`N02_AMIHUD_ILLIQUIDITY`), `REJECTED = 7`, `REQUIRES_MORE_DATA = 2` (`N09`, `N10`).
+- **Holdout Decision:** `KEEP_HOLDOUT_LOCKED_NO_PROMISING_NONMOM_EDGE` (`holdout_locked_out = True`).
+- **Orthogonality (`N_eff`):** `6.208` across `N01`–`N08` (`8.100` across all 12 factors in `VALIDATION`); all 8 factors satisfy `|corr(R03)| <= 0.096` in `VALIDATION`.
+- **TRAIN-Only Blend (`N02 + N08 + N01`):** Improves `TRAIN` (`+116.22%`, `ExEQW +26.92%`), yields `VALIDATION` `Net = +128.60%` (`ExEQW +24.90%`, `Sh 1.53`), and when added to `R03` (`R03 + 0.35*Blend`) achieves `Net = +124.11%` (`ExEQW +20.41%`, `Sh 1.57`) — trailing standalone `R03` (`+139.18%`, `ExEQW +35.48%`, `Sh 1.73`).
+
+### 3. Verification
+- `.venv/bin/ruff check agents backend backtesting broker database ml risk strategies tests`
+- `.venv/bin/mypy agents backend backtesting broker database ml risk strategies`
+- `.venv/bin/pytest --no-cov tests/test_phase3_9_non_momentum.py -v`
+- `.venv/bin/pytest --no-cov -o console_output_style=classic -r s`
+
+---
+
+## Entry 18 — Phase 3.10: Point-in-Time Data Infrastructure & Survivorship-Free Validation (2026-12-18)
+
+### 1. Summary
+Built point-in-time (PIT) index constituent, fundamental filing, and earnings announcement infrastructure and re-validated our core factors on a survivorship-free historical Nifty 50 calendar (`2016-12-01 .. 2025-06-30`) with the Phase 3.6 Final Holdout remaining 100% locked (`holdout_locked_out=True`):
+
+- **PIT Data Infrastructure ([pit_store.py](file:///Users/rakshanadithyaa/Documents/upshot_trade-main/agents/alpha_research/pit_store.py)):**
+  - Reconstructed verified reverse-chronological Nifty 50 constituent intervals (`25` 1-for-1 replacement events from `2017-03-31 .. 2025-03-28`, `75` seeded spans, preserving `N = 50` logical members on every day).
+  - Implemented SQLite WAL `PITDataStore` (`.state/pit_research.db`) enforcing `filing_date_utc >= fiscal_period_end`, strict `<= as_of_utc` causal point-in-time retrieval with `exclude_restated=True`, timestamped SUE queries (`announcement_ts_utc < as_of_utc`), `compute_pit_quality_scores()` (`N09`), `compute_pit_pead_scores()` (`N10`), and programmatic `audit_fundamental_coverage()`.
+- **Survivorship-Free PIT Engine ([pit_validation.py](file:///Users/rakshanadithyaa/Documents/upshot_trade-main/agents/alpha_research/pit_validation.py)):**
+  - Downloaded & froze `72` Yahoo-available historical Nifty 50 OHLCV equities (`<= 2025-06-30`) into [phase3_10_pit_nifty50_dataset.json](file:///Users/rakshanadithyaa/Documents/upshot_trade-main/.reports/phase3_10_pit_nifty50_dataset.json) (`dataset_sha256 = 2906803256778ebe`), explicitly logging merged-delisted `HDFC.NS` (`2023-07-13`).
+  - Built `build_masked_aligned_panel()` restricting cross-sectional ranks, sector LOO returns, market breadth, and portfolio entry strictly to active constituents on date `t`.
+- **CLI, Dashboard & Tests:**
+  - Wired `upshot alpha-pit` in [cli.py](file:///Users/rakshanadithyaa/Documents/upshot_trade-main/backend/cli.py), `GET /api/research/phase310` in [server.py](file:///Users/rakshanadithyaa/Documents/upshot_trade-main/backend/dashboard/server.py), and Phase 3.10 UI panel in [index.html](file:///Users/rakshanadithyaa/Documents/upshot_trade-main/backend/dashboard/static/index.html).
+  - Added 4 offline PIT tests in [test_phase3_10_pit.py](file:///Users/rakshanadithyaa/Documents/upshot_trade-main/tests/test_phase3_10_pit.py).
+
+### 2. Canonical Empirical Findings (`output_sha256 = ea39d0f22ab2e80f`)
+- **Status Counts (`N = 10`):** `PROMISING = 0`, `INCONCLUSIVE = 2` (`H04_ST_REVERSAL_5D`, `BLEND_R03_N02_50_50`), `REJECTED = 6`, `REQUIRES_MORE_DATA = 2` (`N09`, `N10`).
+- **Holdout Decision:** `KEEP_HOLDOUT_LOCKED_NO_PROMISING_PIT_EDGE`.
+- **Survivorship Bias Exposed:**
+  - Nifty 50 Equal-Weight `TRAIN` return was inflated by `+48.44%` (`+103.44%` static vs `+55.00%` PIT); `VALIDATION` by `+17.36%` (`+96.88%` static vs `+79.52%` PIT).
+  - `R03_NOINT_RESID_MOM_12_1` `VALIDATION IC` fell `+0.0310 -> +0.0070` (`ExEQW +22.11% -> +0.82%`); `H01_CS_MOM_12_1` `VALIDATION IC` fell `+0.0304 -> +0.0063` (`ExEQW +29.20% -> -12.05%`); `BLEND_R03_N02_50_50` net return fell `-82.52%` (`+172.52% -> +90.00%`).
+  - `N02_AMIHUD_ILLIQUIDITY` `TRAIN IC` flipped `+0.0436 -> -0.0139` once exited stocks (`VEDL.NS`, `INDUSTOWER.NS`, `HINDPETRO.NS`, `IOC.NS`, `ZEEL.NS`) were included.
+  - Only `H04_ST_REVERSAL_5D` maintained significant `PIT VALIDATION IC = +0.0372 (t=+3.22, BH q=0.041)`, though CNC costs (`-76.80% ExEQW`) prevent CNC execution.
+
+### 3. Verification
+- `.venv/bin/ruff check agents backend backtesting broker database ml risk strategies tests`
+- `.venv/bin/mypy agents backend backtesting broker database ml risk strategies`
+- `.venv/bin/pytest --no-cov tests/test_phase3_10_pit.py -v`
+- `.venv/bin/pytest --no-cov -o console_output_style=classic -r s`
+
+---
+
+## 2026-12-18 — Critical Bug Fix: Intraday Warmup Separation & 8-State ORB Lifecycle
+
+### 1. Root Cause & Fix Summary
+- Confirmed that `LiveTradingEngine.warmup()` (`backend/engine/live_engine.py`) previously invoked `self._strategy.on_candle()` and discarded returned signals, allowing historical warmup bars to mutate execution state (`_in_position`, `_traded_today`, `_active_strategy`, `_await_reset`) across stateful intraday strategies—locking out symbols in `OpeningRangeBreakoutStrategy` during the 2026-12-18 mid-session run.
+- Added explicit `ProcessingMode` (`HISTORICAL` / `LIVE`), `StrategyContext`, `on_historical_candle()`, idempotent `prepare_history()`, `on_entry_confirmed()`, `sync_position_state()`, `on_session_closed()`, and `state_snapshot()` hooks in `strategies/base.py`.
+- Upgraded `OpeningRangeBreakoutStrategy` (`strategies/opening_range_breakout.py`) to an explicit 8-state lifecycle (`INITIALISING`, `OPENING_RANGE_BUILDING`, `READY`, `BREAKOUT_DETECTED`, `ENTRY_PENDING`, `IN_POSITION`, `TRADED_TODAY`, `SESSION_CLOSED`) with late-entry gating (`BREAKOUT_ALREADY_OCCURRED_BEFORE_STARTUP`) that preserves `_traded_today=False` for missed pre-startup breakouts.
+- Updated all 7 remaining stateful intraday strategies (`donchian_breakout`, `ema_trend_following`, `rsi_mean_reversion`, `vwap_mean_reversion`, `momentum_scalper`, `sma_crossover`, `volume_volatility_breakout`) and 3 wrappers (`PerInstrumentStrategy`, `RegimeFilteredStrategy`, `AdaptiveSelectorStrategy`) to isolate historical indicator updates from execution state.
+- Updated `LiveTradingEngine` (`warmup()`, `_on_candle()`, `_apply_buy_fill()`) and `BacktestEngine` (`backtesting/engine.py`) with deduplicated historical preparation, restored-position syncing, fill-confirmed entry callbacks, and structured `mode=HISTORICAL|LIVE` observability.
+
+### 2. Verification & Deliverables
+- Added `tests/test_intraday_warmup_and_orb.py` covering 100-bar historical warmup safety, indicator parity, idempotency, 8-state ORB transitions, late-entry rules, all 7 other strategies & 3 wrappers, mid-session Dec 18 startup simulation, restart position sync, and full-session 09:15–15:30 IST simulation.
+- Created `docs/INTRADAY_WARMUP_BUG_AUDIT.md`, `docs/INTRADAY_STRATEGY_STATE_AUDIT.md`, `docs/ORB_LIFECYCLE_SPEC.md`, and `docs/INTRADAY_WARMUP_FIX_REPORT.md`.
+- Verified:
+  - `.venv/bin/ruff check agents backend backtesting broker database ml risk strategies tests` -> All checks passed.
+  - `.venv/bin/mypy agents backend backtesting broker database ml risk strategies` -> Success: no issues found in 120 source files.
+  - Targeted strategy/engine regression run -> `46 passed in 0.26s`.
+  - Full repository suite (`.venv/bin/pytest --no-cov -q`) -> `271 passed` (exit code `0`, duration `2m50s`).
+
+---
+
+## 2026-12-18 — Intraday Execution Forensic Audit & Sandbox Session Milestone
+
+### 1. Intraday Execution Forensic Audit
+- Created `docs/DEC18_INTRADAY_EXECUTION_FORENSICS.md` auditing `NSE_EQ|INE982J01020` (PAYTM), order `261218122000360` (`ups-6bbe0731a7db`).
+- Confirmed quantity clamping (`111 -> 15`) via `RiskManager.validate_order()` (`max_position_exposure_pct=25.0%`), `FillSource.SIMULATED` provenance (`broker_average_price=0.0`, `open pending` on Upstox Sandbox), ATR trailing stop progression (`₹1,653.81 -> ₹1,664.05`), clean order-ledger reconciliation, and `CostModel()` vs. `CostModel.upstox_intraday()` fee understatement (`₹14.80`/leg).
+- Verified 10 relevant test suites (`test_sizing`, `test_risk_manager`, `test_engine_risk_sizing`, `test_costs`, `test_order_manager`, `test_reconciler`, `test_live_engine`, `test_live_engine_stops`, `test_execution_forensics`, `test_intraday_warmup_and_orb`): `50 passed in 0.26s`.
+
+### 2. Sandbox Session Progress Snapshot (`15:20:28 IST`)
+- Saved machine-readable snapshot `.reports/session_summary_2026-12-18.json` and human-readable summary `docs/SESSION_RESULTS_2026-12-18.md`.
+- **CNC Swing Portfolio (`portfolio-live`, `UPSTOX_SANDBOX=true`):** `₹100,389.91` equity (`+₹389.91` / `+0.39%` unrealised MTM, `0` realised, 6 open positions, intraday peak `₹100,397.66`).
+- **Intraday ORB Engine (`upshot live`, `UPSTOX_SANDBOX=true`):** `₹99,787.78` ending cash/equity (`−₹212.22` recorded realised P&L across PAYTM `−₹34.91` and VEDL `−₹177.31`; `−₹271.56` Upstox-fee-adjusted; `0` open positions).
+- **Combined Sandbox Net:** **`+₹177.69`** recorded (`+₹118.35` Upstox-fee-adjusted; peak `+₹185.44`).
